@@ -80,6 +80,18 @@
           </div>
         </div>
 
+        <section class="rest" id="restFields" hidden>
+          <p class="rest-title">식당 정보</p>
+          <label class="field"><span>영문 이름</span><input name="nameEn" placeholder="Example Kitchen" /></label>
+          <label class="field"><span>중문 이름</span><input name="nameZh" placeholder="示例餐厅" /></label>
+          <label class="field"><span>위치</span><input name="address" placeholder="예: 서울 성동구 성수이로 00" /></label>
+          <label class="field"><span>영업시간 <small>(한 줄에 하나씩)</small></span>
+            <textarea name="hours" rows="3" placeholder="월~금 11:30–21:00&#10;토·일 11:00–22:00"></textarea></label>
+          <label class="field"><span>가격대</span><input name="priceRange" placeholder="예: 1만5천 ~ 3만원" /></label>
+          <label class="field"><span>대표메뉴 <small>(한 줄에 하나씩, 가격은 뒤에)</small></span>
+            <textarea name="menus" rows="4" placeholder="돼지갈비 · 28,000원&#10;냉면 · 11,000원"></textarea></label>
+        </section>
+
         <div class="field">
           <span>사진</span>
           <div class="photos" id="formPhotos"></div>

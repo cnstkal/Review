@@ -19,7 +19,9 @@ const ICONS = {
 };
 const icon = (name, cls = 'ic') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
 
-const DEFAULT_CATEGORIES = ['화장품', '음식', '패션', '생활용품', '전자기기', '기타'];
+const DEFAULT_CATEGORIES = ['화장품', '식당', '패션', '생활용품', '전자기기', '기타'];
+const REST = '식당';
+const mapUrl = (addr) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addr)}`;
 const itemsCol = collection(db, 'items');
 const catDoc = doc(db, 'meta', 'categories');
 
@@ -115,7 +117,7 @@ function filtered() {
     if (state.verdict !== 'all' && it.verdict !== state.verdict) return false;
     if (state.category !== 'all' && it.category !== state.category) return false;
     if (!q) return true;
-    const hay = [it.name, it.category, it.memo, it.sourceBy, ...(it.pros || []), ...(it.cons || []),
+    const hay = [it.name, it.nameEn, it.nameZh, it.address, it.category, it.memo, it.sourceBy, ...(it.pros || []), ...(it.cons || []), ...(it.menus || []),
       ...(it.shops || []).map((s) => s.name)].join(' ').toLowerCase();
     return hay.includes(q);
   });
@@ -200,6 +202,16 @@ function renderDetail(it) {
         <section class="cons"><h4>단점</h4>${list(it.cons, 'minus')}</section>
       </div>
 
+      ${it.category === REST && (it.nameEn || it.nameZh || it.address || it.hours?.length || it.priceRange || it.menus?.length) ? `
+      <section class="blk rest-blk"><h4>식당 정보</h4>
+        ${it.nameEn || it.nameZh ? `<p class="rn">${esc([it.nameEn, it.nameZh].filter(Boolean).join(' · '))}</p>` : ''}
+        <dl class="facts">
+          ${it.priceRange ? `<div><dt>가격대</dt><dd>${esc(it.priceRange)}</dd></div>` : ''}
+          ${it.address ? `<div><dt>위치</dt><dd><a href="${esc(mapUrl(it.address))}" target="_blank" rel="noopener">${esc(it.address)}${icon('ext', 'ic sm')}</a></dd></div>` : ''}
+          ${it.hours?.length ? `<div><dt>영업시간</dt><dd>${it.hours.map((h) => esc(h)).join('<br>')}</dd></div>` : ''}
+        </dl>
+        ${it.menus?.length ? `<h5 class="sub">대표메뉴</h5><ul class="menus">${it.menus.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+      </section>` : ''}
       ${shops.length ? `<section class="blk"><h4>파는 곳</h4><ul class="ledger">${shops.map((s) => {
         const u = safeUrl(s.url);
         const nm = esc(s.name || '파는 곳');
@@ -243,11 +255,13 @@ $('#detail').addEventListener('click', async (e) => {
 /* ---------- 등록/수정 폼 ---------- */
 
 const form = $('#itemForm');
+$('#catSelect').addEventListener('change', () => { $('#restFields').hidden = $('#catSelect').value !== REST; });
 
 function fillCategorySelect(selected) {
   const cats = categories();
   if (selected && !cats.includes(selected)) cats.push(selected);
   $('#catSelect').innerHTML = cats.map((c) => `<option ${c === selected ? 'selected' : ''}>${esc(c)}</option>`).join('');
+  $('#restFields').hidden = $('#catSelect').value !== REST;
 }
 
 function setFormVerdict(v) {
@@ -357,6 +371,12 @@ function openForm(it = null) {
   form.sourceBy.value = it?.sourceBy ?? '';
   form.sourceUrl.value = it?.sourceUrl ?? '';
   form.memo.value = it?.memo ?? '';
+  form.nameEn.value = it?.nameEn ?? '';
+  form.nameZh.value = it?.nameZh ?? '';
+  form.address.value = it?.address ?? '';
+  form.hours.value = (it?.hours || []).join('\n');
+  form.priceRange.value = it?.priceRange ?? '';
+  form.menus.value = (it?.menus || []).join('\n');
   state.formPhotos = (it?.photos || []).map((url) => ({ url }));
   $('#cnNote').hidden = it ? !it.china : !state.china;
   renderFormPhotos();
@@ -397,6 +417,12 @@ form.addEventListener('submit', async (e) => {
     sourceBy: form.sourceBy.value.trim(),
     sourceUrl: form.sourceUrl.value.trim(),
     memo: form.memo.value.trim(),
+    nameEn: form.category.value === REST ? form.nameEn.value.trim() : '',
+    nameZh: form.category.value === REST ? form.nameZh.value.trim() : '',
+    address: form.category.value === REST ? form.address.value.trim() : '',
+    hours: form.category.value === REST ? lines(form.hours.value) : [],
+    priceRange: form.category.value === REST ? form.priceRange.value.trim() : '',
+    menus: form.category.value === REST ? lines(form.menus.value) : [],
     china: state.editingId ? !!state.items.find((i) => i.id === state.editingId)?.china : state.china,
     updatedAt: serverTimestamp(),
   };
