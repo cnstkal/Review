@@ -337,16 +337,20 @@ async function pasteNew() {
   const d = parseClip(text);
   if (!d.name) { toast('이름 줄을 찾지 못했어요. 양식을 확인하세요.'); return; }
 
-  openForm();
+  // 등록 화면 안에서 기본 정보만 채움 (장단점·메모 등 이미 쓴 내용은 그대로 둠)
   form.itemName.value = d.name;
   if (d.category) fillCategorySelect(d.category);
   const digits = (d.price || '').replace(/[^\d]/g, '');
-  if (d.shop || digits) {
-    $('#shops').innerHTML = '';
-    $('#shops').append(shopRow({ name: d.shop || '', price: digits ? Number(digits) : null }));
+  const price = digits ? Number(digits) : null;
+  const first = document.querySelector('#shops .shop-row');
+  if (first && !first.querySelector('.s-name').value.trim() && !first.querySelector('.s-price').value.trim()) {
+    first.querySelector('.s-name').value = d.shop || '';
+    first.querySelector('.s-price').value = price !== null ? price.toLocaleString('ko-KR') : '';
+  } else {
+    $('#shops').append(shopRow({ name: d.shop || '', price }));
   }
   checkDup();
-  toast('붙여넣었어요. 내용을 확인하고 저장하세요.');
+  toast('채웠어요. 내용을 확인하고 저장하세요.');
 }
 $('#pasteNew').addEventListener('click', pasteNew);
 
