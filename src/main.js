@@ -316,14 +316,20 @@ $('#quickShops').addEventListener('click', (e) => {
 
 // 원클릭 붙여넣기: 클립보드의 "이름: / 판매처: / 가격: / 카테고리:" 양식을 읽어 등록 화면을 채움
 function parseClip(text) {
-  const KEYS = { 이름: 'name', 판매처: 'shop', 파는곳: 'shop', 구매처: 'shop', 가격: 'price', 카테고리: 'category', 장점: 'pros', 단점: 'cons' };
+  const KEYS = { 이름: 'name', 제품명: 'name', 상품명: 'name', 제품: 'name', 판매처: 'shop', 구매처: 'shop', 파는곳: 'shop', 가격: 'price', 카테고리: 'category', 장점: 'pros', 단점: 'cons' };
   const LIST = { pros: true, cons: true };
   // 한 줄에 여러 개면 쉼표·슬래시 등으로 나눔. 줄머리 기호(-, •, ·)는 제거
   const items = (v) => v.replace(/^[-•·*]\s*/, '').split(/[,，、/;]/).map((s) => s.trim()).filter(Boolean);
   const out = {};
   let cur = null;
   for (const raw of String(text).split(/\r?\n/)) {
-    const line = raw.trim();
+    // 마크다운 기호(**, #, `), 줄머리 기호(-, •, 1.), "[복사]" 같은 글자는 지우고 읽음
+    const line = raw
+      .replace(/\[복사\]|\[Copy\]/gi, '')
+      .replace(/[*_`#>]/g, '')
+      .replace(/^\s*(?:[-•·]|\d+[.)])\s+/, '')
+      .replace(/[\u200b\u00a0\ufeff]/g, ' ')
+      .trim();
     if (!line) continue;
     const mm = line.match(/^([^:：]+?)\s*[:：]\s*(.*)$/);
     if (mm) {
