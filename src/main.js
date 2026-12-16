@@ -314,6 +314,42 @@ $('#quickShops').addEventListener('click', (e) => {
   else { const row = shopRow({ name }); $('#shops').append(row); row.querySelector('.s-price').focus(); }
 });
 
+// 원클릭 붙여넣기: 클립보드의 "이름: / 판매처: / 가격: / 카테고리:" 양식을 읽어 등록 화면을 채움
+function parseClip(text) {
+  const KEYS = { 이름: 'name', 판매처: 'shop', 파는곳: 'shop', 구매처: 'shop', 가격: 'price', 카테고리: 'category' };
+  const out = {};
+  for (const line of String(text).split(/\r?\n/)) {
+    const mm = line.match(/^\s*([^:：]+?)\s*[:：]\s*(.*)$/);
+    if (!mm) continue;
+    const k = KEYS[mm[1].replace(/\s/g, '')];
+    if (k && mm[2].trim()) out[k] = mm[2].trim();
+  }
+  return out;
+}
+
+async function pasteNew() {
+  let text = '';
+  try {
+    text = await navigator.clipboard.readText();
+  } catch {
+    text = prompt('복사한 양식을 붙여넣으세요') || '';
+  }
+  const d = parseClip(text);
+  if (!d.name) { toast('이름 줄을 찾지 못했어요. 양식을 확인하세요.'); return; }
+
+  openForm();
+  form.itemName.value = d.name;
+  if (d.category) fillCategorySelect(d.category);
+  const digits = (d.price || '').replace(/[^\d]/g, '');
+  if (d.shop || digits) {
+    $('#shops').innerHTML = '';
+    $('#shops').append(shopRow({ name: d.shop || '', price: digits ? Number(digits) : null }));
+  }
+  checkDup();
+  toast('붙여넣었어요. 내용을 확인하고 저장하세요.');
+}
+$('#pasteNew').addEventListener('click', pasteNew);
+
 function shopRow(s = {}) {
   const row = document.createElement('div');
   row.className = 'shop-row';

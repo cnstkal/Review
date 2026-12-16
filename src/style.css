@@ -335,3 +335,12 @@ dialog.sheet, #itemForm, .sheet-body { max-width: 100%; overflow-x: hidden; }
 .dup { margin: 0 0 16px; padding: 14px; border-radius: var(--r-md); background: #fff4e5; color: #8a4b00; }
 .dup p { font-size: 14px; font-weight: 600; margin-bottom: 10px; line-height: 1.5; }
 .dup[hidden] { display: none; }
+
+/* 원클릭 붙여넣기 버튼 */
+.fab-paste {
+  position: fixed; left: 20px; bottom: calc(22px + env(safe-area-inset-bottom)); z-index: 6;
+  display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 999px;
+  padding: 14px 16px 14px 13px; font-weight: 800; font-size: 15px;
+  background: var(--paper); color: var(--ink); box-shadow: 0 10px 24px -8px rgba(20, 23, 26, .35);
+}
+.fab-paste .ic { width: 18px; height: 18px; }
