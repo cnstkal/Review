@@ -21,6 +21,14 @@ const icon = (name, cls = 'ic') => `<svg class="${cls}" viewBox="0 0 24 24" fill
 
 const DEFAULT_CATEGORIES = ['화장품', '식당', '패션', '생활용품', '전자기기', '기타'];
 const REST = '식당';
+const norm = (s) => String(s || '').toLowerCase().replace(/\s+/g, '');
+// 추천·애매·비추 표시 정보
+const VERDICT = {
+  rec: { cls: 'rec', icon: 'up', label: '추천' },
+  mid: { cls: 'mid', icon: 'minus', label: '애매' },
+  not: { cls: 'not', icon: 'down', label: '비추' },
+};
+const vInfo = (it) => VERDICT[it.verdict] || VERDICT.rec;
 const mapUrl = (addr) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addr)}`;
 const itemsCol = collection(db, 'items');
 const catDoc = doc(db, 'meta', 'categories');
@@ -157,15 +165,15 @@ function card(it) {
   const photo = it.photos?.[0];
   const price = minPrice(it);
   const shopN = (it.shops || []).length;
-  const not = it.verdict === 'not';
-  const point = not ? it.cons?.[0] : it.pros?.[0];
+  const vi = vInfo(it);
+  const point = it.verdict === 'not' ? it.cons?.[0] : it.pros?.[0];
   return `
-    <button class="card ${not ? 'not' : 'rec'}" data-id="${esc(it.id)}">
+    <button class="card ${vi.cls}" data-id="${esc(it.id)}">
       <span class="thumb">${photo ? `<img src="${esc(thumb(photo, 300))}" alt="" loading="lazy" />` : icon('box')}</span>
       <span class="body">
-        <span class="meta"><b class="v">${not ? '비추' : '추천'}</b>${esc(it.category || '')}${it.china ? '<em class="cn-tag">중국구매</em>' : ''}</span>
+        <span class="meta"><b class="v">${vi.label}</b>${esc(it.category || '')}${it.china ? '<em class="cn-tag">중국구매</em>' : ''}</span>
         <strong class="name">${esc(it.name)}</strong>
-        ${point ? `<span class="point">${icon(not ? 'minus' : 'check', 'ic sm')}<span>${esc(point)}</span></span>` : ''}
+        ${point ? `<span class="point">${icon(it.verdict === 'not' ? 'minus' : 'check', 'ic sm')}<span>${esc(point)}</span></span>` : ''}
       </span>
       <span class="pr">${price !== null
         ? `<b>${price.toLocaleString('ko-KR')}<small>원</small></b>${shopN > 1 ? `<i>최저가 · ${shopN}곳</i>` : ''}`
@@ -178,7 +186,7 @@ function card(it) {
 function renderDetail(it) {
   const dlg = $('#detail');
   dlg.dataset.id = it.id;
-  const not = it.verdict === 'not';
+  const vi = vInfo(it);
   const shops = (it.shops || []).slice().sort((a, b) => (a.price ?? Infinity) - (b.price ?? Infinity));
   const low = minPrice(it);
   const src = safeUrl(it.sourceUrl);
@@ -191,9 +199,9 @@ function renderDetail(it) {
       <h2></h2>
       <button type="button" class="link strong" data-edit>수정</button>
     </div>
-    <div class="sheet-body detail ${not ? 'not' : 'rec'}">
+    <div class="sheet-body detail ${vi.cls}">
       ${it.photos?.length ? `<div class="gallery">${it.photos.map((p) => `<a href="${esc(p)}" target="_blank" rel="noopener"><img src="${esc(thumb(p, 900))}" alt="" /></a>`).join('')}</div>` : ''}
-      <p class="d-meta"><b class="v">${icon(not ? 'down' : 'up', 'ic sm')}${not ? '비추템' : '추천템'}</b>${esc(it.category || '')}${it.china ? '<em class="cn-tag">중국구매</em>' : ''}</p>
+      <p class="d-meta"><b class="v">${icon(vi.icon, 'ic sm')}${vi.label}템</b>${esc(it.category || '')}${it.china ? '<em class="cn-tag">중국구매</em>' : ''}</p>
       <h3 class="d-name">${esc(it.name)}</h3>
       ${low !== null ? `<p class="d-price"><b>${low.toLocaleString('ko-KR')}</b>원${shops.length > 1 ? '<i>최저가</i>' : ''}</p>` : ''}
 
@@ -256,6 +264,24 @@ $('#detail').addEventListener('click', async (e) => {
 
 const form = $('#itemForm');
 $('#catSelect').addEventListener('change', () => syncCategoryUI());
+
+// 같은 이름의 템이 이미 있으면 새로 만들지 않고 기존 템을 불러와 이어서 수정
+function findDup(name) {
+  const key = norm(name);
+  if (!key || state.editingId) return null;
+  return state.items.find((i) => norm(i.name) === key) || null;
+}
+function checkDup() {
+  const d = findDup(form.itemName.value);
+  state.dupId = d?.id ?? null;
+  $('#dupBox').hidden = !d;
+  if (d) $('#dupText').textContent = `같은 이름의 ${VERDICT[d.verdict]?.label || ''}템 "${d.name}"이(가) 이미 있어요.`;
+}
+form.itemName.addEventListener('input', checkDup);
+$('#dupLoad').addEventListener('click', () => {
+  const d = state.items.find((i) => i.id === state.dupId);
+  if (d) { openForm(d); toast('기존 템을 불러왔어요. 이어서 수정하세요.'); }
+});
 
 function fillCategorySelect(selected) {
   const cats = categories();
@@ -382,7 +408,9 @@ function openForm(it = null) {
   state.editingId = it?.id ?? null;
   form.reset();
   $('#formTitle').textContent = it ? '템 수정' : '템 등록';
-  setFormVerdict(it?.verdict === 'not' ? 'not' : (it ? 'rec' : (state.verdict === 'not' ? 'not' : 'rec')));
+  setFormVerdict(it ? it.verdict : (VERDICT[state.verdict] ? state.verdict : 'rec'));
+  state.dupId = null;
+  $('#dupBox').hidden = true;
   fillCategorySelect(it?.category ?? (state.category !== 'all' ? state.category : categories()[0]));
   form.itemName.value = it?.name ?? '';
   form.pros.value = (it?.pros || []).join('\n');
@@ -414,6 +442,7 @@ form.addEventListener('submit', async (e) => {
   e.preventDefault();
   const name = form.itemName.value.trim();
   if (!name) { toast('이름을 입력해 주세요.'); form.itemName.focus(); return; }
+  if (findDup(name)) { checkDup(); toast('같은 이름의 템이 있어요. 불러와서 이어서 하세요.'); return; }
   if (state.formPhotos.some((p) => p.uploading)) { toast('사진 업로드가 끝날 때까지 기다려 주세요.'); return; }
 
   const shops = [...document.querySelectorAll('#shops .shop-row')].map((r) => {
