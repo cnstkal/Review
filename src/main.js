@@ -320,6 +320,8 @@ function parseClip(text) {
   const LIST = { pros: true, cons: true };
   // 한 줄에 여러 개면 쉼표·슬래시 등으로 나눔. 줄머리 기호(-, •, ·)는 제거
   const items = (v) => v.replace(/^[-•·*]\s*/, '').split(/[,，、/;]/).map((s) => s.trim()).filter(Boolean);
+  // "판매처: 올리브영 가격: 16,800원 카테고리: 화장품"처럼 한 줄에 여러 항목이 있어도 나눔
+  const keyRe = new RegExp(`(?:^|\\s)(${Object.keys(KEYS).sort((a, b) => b.length - a.length).join('|')})\\s*[:：]`, 'g');
   const out = {};
   let cur = null;
   for (const raw of String(text).split(/\r?\n/)) {
@@ -331,18 +333,34 @@ function parseClip(text) {
       .replace(/[\u200b\u00a0\ufeff]/g, ' ')
       .trim();
     if (!line) continue;
-    const mm = line.match(/^([^:：]+?)\s*[:：]\s*(.*)$/);
-    if (mm) {
-      const key = KEYS[mm[1].replace(/\s/g, '')];
-      if (!key) { cur = null; continue; }
-      cur = key;
-      const v = mm[2].trim();
-      if (LIST[key]) { out[key] = out[key] || []; if (v) out[key].push(...items(v)); }
-      else if (v) out[key] = v;
+
+    const hits = [];
+    keyRe.lastIndex = 0;
+    let mm;
+    while ((mm = keyRe.exec(line))) {
+      hits.push({ key: mm[1], tokenStart: mm.index + (mm[0].length - mm[0].trimStart().length), valueStart: mm.index + mm[0].length });
+    }
+
+    if (hits.length === 0) {
+      // 모르는 항목(예: "용량: 70매")은 장점/단점에 넣지 않음
+      if (/^[^:：]{1,10}\s*[:：]/.test(line)) { cur = null; continue; }
+      // 장점/단점 아래에 이어 쓴 줄도 항목으로 추가
+      if (cur && LIST[cur]) out[cur] = (out[cur] || []).concat(items(line));
       continue;
     }
-    // 장점/단점 아래에 이어 쓴 줄도 항목으로 추가
-    if (cur && LIST[cur]) out[cur] = (out[cur] || []).concat(items(line));
+
+    // 첫 항목 앞의 글은 앞 항목의 이어진 내용
+    const before = line.slice(0, hits[0].tokenStart).trim();
+    if (before && cur && LIST[cur]) out[cur] = (out[cur] || []).concat(items(before));
+
+    hits.forEach((h, i) => {
+      const stop = i + 1 < hits.length ? hits[i + 1].tokenStart : line.length;
+      const v = line.slice(h.valueStart, stop).trim();
+      const key = KEYS[h.key];
+      cur = key;
+      if (LIST[key]) { out[key] = out[key] || []; if (v) out[key].push(...items(v)); }
+      else if (v) out[key] = v;
+    });
   }
   return out;
 }
