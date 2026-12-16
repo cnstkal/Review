@@ -316,13 +316,27 @@ $('#quickShops').addEventListener('click', (e) => {
 
 // 원클릭 붙여넣기: 클립보드의 "이름: / 판매처: / 가격: / 카테고리:" 양식을 읽어 등록 화면을 채움
 function parseClip(text) {
-  const KEYS = { 이름: 'name', 판매처: 'shop', 파는곳: 'shop', 구매처: 'shop', 가격: 'price', 카테고리: 'category' };
+  const KEYS = { 이름: 'name', 판매처: 'shop', 파는곳: 'shop', 구매처: 'shop', 가격: 'price', 카테고리: 'category', 장점: 'pros', 단점: 'cons' };
+  const LIST = { pros: true, cons: true };
+  // 한 줄에 여러 개면 쉼표·슬래시 등으로 나눔. 줄머리 기호(-, •, ·)는 제거
+  const items = (v) => v.replace(/^[-•·*]\s*/, '').split(/[,，、/;]/).map((s) => s.trim()).filter(Boolean);
   const out = {};
-  for (const line of String(text).split(/\r?\n/)) {
-    const mm = line.match(/^\s*([^:：]+?)\s*[:：]\s*(.*)$/);
-    if (!mm) continue;
-    const k = KEYS[mm[1].replace(/\s/g, '')];
-    if (k && mm[2].trim()) out[k] = mm[2].trim();
+  let cur = null;
+  for (const raw of String(text).split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    const mm = line.match(/^([^:：]+?)\s*[:：]\s*(.*)$/);
+    if (mm) {
+      const key = KEYS[mm[1].replace(/\s/g, '')];
+      if (!key) { cur = null; continue; }
+      cur = key;
+      const v = mm[2].trim();
+      if (LIST[key]) { out[key] = out[key] || []; if (v) out[key].push(...items(v)); }
+      else if (v) out[key] = v;
+      continue;
+    }
+    // 장점/단점 아래에 이어 쓴 줄도 항목으로 추가
+    if (cur && LIST[cur]) out[cur] = (out[cur] || []).concat(items(line));
   }
   return out;
 }
@@ -349,6 +363,8 @@ async function pasteNew() {
   } else {
     $('#shops').append(shopRow({ name: d.shop || '', price }));
   }
+  if (d.pros) form.pros.value = d.pros.join('\n');
+  if (d.cons) form.cons.value = d.cons.join('\n');
   checkDup();
   toast('채웠어요. 내용을 확인하고 저장하세요.');
 }
