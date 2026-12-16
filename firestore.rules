@@ -1,0 +1,20 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 추천템 목록
+    match /items/{id} {
+      allow read: if true;
+      allow create, update: if request.resource.data.name is string
+                            && request.resource.data.name.size() > 0
+                            && request.resource.data.name.size() <= 200
+                            && request.resource.data.verdict in ['rec', 'not'];
+      allow delete: if true;
+    }
+    // 카테고리 목록
+    match /meta/categories {
+      allow read: if true;
+      allow write: if request.resource.data.list is list
+                   && request.resource.data.list.size() <= 100;
+    }
+  }
+}

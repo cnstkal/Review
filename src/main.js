@@ -1,0 +1,514 @@
+import 'pretendard/dist/web/static/pretendard.css';
+import './style.css';
+import { db, CLOUDINARY_CLOUD, CLOUDINARY_PRESET } from './firebase.js';
+import {
+  collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot,
+  query, orderBy, serverTimestamp, setDoc,
+} from 'firebase/firestore';
+
+const ICONS = {
+  "check": "<path d=\"M20 6 9 17l-5-5\"/>",
+  "minus": "<path d=\"M5 12h14\"/>",
+  "plus": "<path d=\"M12 5v14M5 12h14\"/>",
+  "up": "<path d=\"M7 10v12\"/><path d=\"M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z\"/>",
+  "down": "<path d=\"M17 14V2\"/><path d=\"M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z\"/>",
+  "box": "<path d=\"M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z\"/><path d=\"m3.3 7 8.7 5 8.7-5\"/><path d=\"M12 22V12\"/>",
+  "sliders": "<path d=\"M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6\"/>",
+  "x": "<path d=\"M18 6 6 18M6 6l12 12\"/>",
+  "ext": "<path d=\"M15 3h6v6\"/><path d=\"M10 14 21 3\"/><path d=\"M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6\"/>"
+};
+const icon = (name, cls = 'ic') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
+
+const DEFAULT_CATEGORIES = ['화장품', '음식', '패션', '생활용품', '전자기기', '기타'];
+const itemsCol = collection(db, 'items');
+const catDoc = doc(db, 'meta', 'categories');
+
+const state = {
+  items: [],
+  savedCategories: null, // Firestore에 저장된 목록 (없으면 기본값 사용)
+  verdict: 'all',
+  category: 'all',
+  search: '',
+  sort: 'new',
+  editingId: null,
+  formVerdict: 'rec',
+  formPhotos: [], // [{url}] 또는 [{uploading:true, id}]
+  china: localStorage.getItem('cnMode') === '1',
+};
+
+const $ = (sel) => document.querySelector(sel);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const won = (n) => (typeof n === 'number' && !Number.isNaN(n) ? n.toLocaleString('ko-KR') + '원' : '');
+const lines = (t) => String(t || '').split('\n').map((s) => s.trim()).filter(Boolean);
+const safeUrl = (u) => (/^https?:\/\//i.test(String(u || '').trim()) ? String(u).trim() : '');
+
+function thumb(url, size = 500) {
+  // Cloudinary 이미지면 자동 포맷/화질 + 정사각형 썸네일로 변환
+  if (url.includes('res.cloudinary.com') && url.includes('/upload/')) {
+    return url.replace('/upload/', `/upload/f_auto,q_auto,c_fill,w_${size},h_${size}/`);
+  }
+  return url;
+}
+
+function categories() {
+  const base = state.savedCategories ?? DEFAULT_CATEGORIES;
+  const used = state.items.map((i) => i.category).filter(Boolean);
+  return [...new Set([...base, ...used])];
+}
+
+function minPrice(item) {
+  const prices = (item.shops || []).map((s) => s.price).filter((p) => typeof p === 'number');
+  return prices.length ? Math.min(...prices) : null;
+}
+
+let toastTimer;
+function toast(msg) {
+  const el = $('#toast');
+  // 열린 창(dialog)이 있으면 그 안에 띄워야 위에 보임
+  const openDlg = [...document.querySelectorAll('dialog[open]')].pop();
+  (openDlg || document.body).append(el);
+  el.textContent = msg;
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, 3000);
+}
+
+function firestoreError(err) {
+  console.error(err);
+  if (err?.code === 'permission-denied') {
+    toast('Firestore 권한이 없어요. 보안 규칙을 확인해 주세요 (README 참고).');
+  } else if (err?.code === 'unavailable') {
+    toast('인터넷 연결을 확인해 주세요.');
+  } else {
+    toast('오류가 났어요: ' + (err?.message || err));
+  }
+}
+
+/* ---------- 실시간 데이터 ---------- */
+
+onSnapshot(query(itemsCol, orderBy('createdAt', 'desc')), (snap) => {
+  state.items = snap.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) }));
+  render();
+  // 상세 화면이 열려 있으면 최신 내용으로 갱신
+  const open = $('#detail');
+  if (open.open && open.dataset.id) {
+    const it = state.items.find((i) => i.id === open.dataset.id);
+    if (it) renderDetail(it); else open.close();
+  }
+}, firestoreError);
+
+onSnapshot(catDoc, (snap) => {
+  state.savedCategories = snap.exists() ? (snap.data().list || []) : null;
+  render();
+}, firestoreError);
+
+function saveCategories(list) {
+  return setDoc(catDoc, { list }).catch(firestoreError);
+}
+
+/* ---------- 목록 화면 ---------- */
+
+function filtered() {
+  const q = state.search.trim().toLowerCase();
+  let list = state.items.filter((it) => {
+    if (state.china && !it.china) return false;
+    if (state.verdict !== 'all' && it.verdict !== state.verdict) return false;
+    if (state.category !== 'all' && it.category !== state.category) return false;
+    if (!q) return true;
+    const hay = [it.name, it.category, it.memo, it.sourceBy, ...(it.pros || []), ...(it.cons || []),
+      ...(it.shops || []).map((s) => s.name)].join(' ').toLowerCase();
+    return hay.includes(q);
+  });
+  const byPrice = (dir) => (a, b) => {
+    const pa = minPrice(a), pb = minPrice(b);
+    if (pa === null && pb === null) return 0;
+    if (pa === null) return 1; // 가격 없는 건 맨 뒤로
+    if (pb === null) return -1;
+    return dir * (pa - pb);
+  };
+  if (state.sort === 'priceAsc') list = [...list].sort(byPrice(1));
+  if (state.sort === 'priceDesc') list = [...list].sort(byPrice(-1));
+  if (state.sort === 'name') list = [...list].sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ko'));
+  return list;
+}
+
+function render() {
+  // 카테고리 칩
+  const cats = categories();
+  if (state.category !== 'all' && !cats.includes(state.category)) state.category = 'all';
+  const scoped = state.items.filter((i) => !state.china || i.china);
+  const countIn = (c) => scoped.filter((i) => i.category === c && (state.verdict === 'all' || i.verdict === state.verdict)).length;
+  $('#catChips').innerHTML =
+    `<button data-c="all" class="${state.category === 'all' ? 'on' : ''}">전체</button>` +
+    cats.map((c) => `<button data-c="${esc(c)}" class="${state.category === c ? 'on' : ''}">${esc(c)}<small>${countIn(c)}</small></button>`).join('') +
+    `<button data-c="__manage" class="manage" aria-label="카테고리 관리">${icon('sliders')}</button>`;
+
+  const list = filtered();
+  $('#count').textContent = state.items.length ? `${list.length}개` : '';
+  $('#sub').textContent = state.china ? `중국에서 살 수 있는 템 ${scoped.length}개` : `저장한 템 ${state.items.length}개`;
+  $('#empty').hidden = state.items.length > 0;
+  $('#grid').innerHTML = list.length || !state.items.length ? list.map(card).join('')
+    : '<p class="nores">조건에 맞는 템이 없어요.</p>';
+}
+
+function card(it) {
+  const photo = it.photos?.[0];
+  const price = minPrice(it);
+  const shopN = (it.shops || []).length;
+  const not = it.verdict === 'not';
+  const point = not ? it.cons?.[0] : it.pros?.[0];
+  return `
+    <button class="card ${not ? 'not' : 'rec'}" data-id="${esc(it.id)}">
+      <span class="thumb">${photo ? `<img src="${esc(thumb(photo, 300))}" alt="" loading="lazy" />` : icon('box')}</span>
+      <span class="body">
+        <span class="meta"><b class="v">${not ? '비추' : '추천'}</b>${esc(it.category || '')}${it.china ? '<em class="cn-tag">중국구매</em>' : ''}</span>
+        <strong class="name">${esc(it.name)}</strong>
+        ${point ? `<span class="point">${icon(not ? 'minus' : 'check', 'ic sm')}<span>${esc(point)}</span></span>` : ''}
+      </span>
+      <span class="pr">${price !== null
+        ? `<b>${price.toLocaleString('ko-KR')}<small>원</small></b>${shopN > 1 ? `<i>최저가 · ${shopN}곳</i>` : ''}`
+        : '<i>가격 미정</i>'}</span>
+    </button>`;
+}
+
+/* ---------- 상세 화면 ---------- */
+
+function renderDetail(it) {
+  const dlg = $('#detail');
+  dlg.dataset.id = it.id;
+  const not = it.verdict === 'not';
+  const shops = (it.shops || []).slice().sort((a, b) => (a.price ?? Infinity) - (b.price ?? Infinity));
+  const low = minPrice(it);
+  const src = safeUrl(it.sourceUrl);
+  const list = (arr, ic) => arr?.length
+    ? `<ul>${arr.map((p) => `<li>${icon(ic, 'ic sm')}<span>${esc(p)}</span></li>`).join('')}</ul>`
+    : '<p class="muted">적은 내용이 없어요</p>';
+  dlg.innerHTML = `
+    <div class="sheet-head">
+      <button type="button" class="link" data-close>닫기</button>
+      <h2></h2>
+      <button type="button" class="link strong" data-edit>수정</button>
+    </div>
+    <div class="sheet-body detail ${not ? 'not' : 'rec'}">
+      ${it.photos?.length ? `<div class="gallery">${it.photos.map((p) => `<a href="${esc(p)}" target="_blank" rel="noopener"><img src="${esc(thumb(p, 900))}" alt="" /></a>`).join('')}</div>` : ''}
+      <p class="d-meta"><b class="v">${icon(not ? 'down' : 'up', 'ic sm')}${not ? '비추템' : '추천템'}</b>${esc(it.category || '')}${it.china ? '<em class="cn-tag">중국구매</em>' : ''}</p>
+      <h3 class="d-name">${esc(it.name)}</h3>
+      ${low !== null ? `<p class="d-price"><b>${low.toLocaleString('ko-KR')}</b>원${shops.length > 1 ? '<i>최저가</i>' : ''}</p>` : ''}
+
+      <div class="pc">
+        <section class="pros"><h4>장점</h4>${list(it.pros, 'check')}</section>
+        <section class="cons"><h4>단점</h4>${list(it.cons, 'minus')}</section>
+      </div>
+
+      ${shops.length ? `<section class="blk"><h4>파는 곳</h4><ul class="ledger">${shops.map((s) => {
+        const u = safeUrl(s.url);
+        const nm = esc(s.name || '파는 곳');
+        const isLow = s.price !== null && s.price === low && shops.length > 1;
+        return `<li class="${isLow ? 'lowest' : ''}">
+          ${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${nm}${icon('ext', 'ic sm')}</a>` : `<span class="shop-nm">${nm}</span>`}
+          <span class="dots" aria-hidden="true"></span>
+          <b>${s.price !== null ? s.price.toLocaleString('ko-KR') + '원' : '-'}</b></li>`;
+      }).join('')}</ul></section>` : ''}
+
+      ${it.sourceBy || src ? `<section class="blk"><h4>출처</h4><p>${esc(it.sourceBy || '')}${src ? ` <a href="${esc(src)}" target="_blank" rel="noopener">원본 보기${icon('ext', 'ic sm')}</a>` : ''}</p></section>` : ''}
+      ${it.memo ? `<section class="blk"><h4>메모</h4><p class="memo">${esc(it.memo)}</p></section>` : ''}
+
+      <button type="button" class="del" data-delete>이 템 삭제</button>
+    </div>`;
+}
+
+function openDetail(id) {
+  const it = state.items.find((i) => i.id === id);
+  if (!it) return;
+  renderDetail(it);
+  $('#detail').showModal();
+  $('#detail').scrollTop = 0;
+}
+
+$('#detail').addEventListener('click', async (e) => {
+  const dlg = $('#detail');
+  const it = state.items.find((i) => i.id === dlg.dataset.id);
+  if (e.target.closest('[data-close]') || e.target === dlg) dlg.close();
+  else if (e.target.closest('[data-edit]') && it) { dlg.close(); openForm(it); }
+  else if (e.target.closest('[data-delete]') && it) {
+    if (!confirm(`'${it.name}'을(를) 삭제할까요?`)) return;
+    try {
+      await deleteDoc(doc(db, 'items', it.id));
+      dlg.close();
+      toast('삭제했어요.');
+    } catch (err) { firestoreError(err); }
+  }
+});
+
+/* ---------- 등록/수정 폼 ---------- */
+
+const form = $('#itemForm');
+
+function fillCategorySelect(selected) {
+  const cats = categories();
+  if (selected && !cats.includes(selected)) cats.push(selected);
+  $('#catSelect').innerHTML = cats.map((c) => `<option ${c === selected ? 'selected' : ''}>${esc(c)}</option>`).join('');
+}
+
+function setFormVerdict(v) {
+  state.formVerdict = v;
+  document.querySelectorAll('#verdictSeg button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
+}
+
+function shopRow(s = {}) {
+  const row = document.createElement('div');
+  row.className = 'shop-row';
+  row.innerHTML = `
+    <input class="s-name" placeholder="파는 곳 (예: 올리브영)" value="${esc(s.name || '')}" />
+    <input class="s-price" inputmode="numeric" placeholder="가격" value="${typeof s.price === 'number' ? s.price.toLocaleString('ko-KR') : ''}" />
+    <input class="s-url" type="url" placeholder="구매 링크 (선택)" value="${esc(s.url || '')}" />
+    <button type="button" class="x" aria-label="삭제">${icon('x', 'ic sm')}</button>`;
+  return row;
+}
+
+$('#shops').addEventListener('click', (e) => {
+  if (e.target.closest('.x')) e.target.closest('.shop-row').remove();
+});
+$('#shops').addEventListener('input', (e) => {
+  // 가격 입력 시 숫자만 남기고 천 단위 쉼표
+  if (!e.target.classList.contains('s-price')) return;
+  const digits = e.target.value.replace(/[^\d]/g, '');
+  e.target.value = digits ? Number(digits).toLocaleString('ko-KR') : '';
+});
+$('#addShop').addEventListener('click', () => {
+  const row = shopRow();
+  $('#shops').append(row);
+  row.querySelector('.s-name').focus();
+});
+
+function renderFormPhotos() {
+  $('#formPhotos').innerHTML = state.formPhotos.map((p, i) => p.uploading
+    ? `<div class="ph-item loading"><span class="spin"></span></div>`
+    : `<div class="ph-item"><img src="${esc(thumb(p.url, 200))}" alt="" />
+        <button type="button" class="x" data-i="${i}" aria-label="사진 삭제">${icon('x', 'ic sm')}</button>
+        ${i === 0 ? '<span class="main-tag">대표</span>' : `<button type="button" class="mk-main" data-i="${i}">대표로</button>`}
+       </div>`).join('');
+}
+
+$('#formPhotos').addEventListener('click', (e) => {
+  const x = e.target.closest('.x');
+  const mk = e.target.closest('.mk-main');
+  if (x) state.formPhotos.splice(Number(x.dataset.i), 1);
+  if (mk) { const [p] = state.formPhotos.splice(Number(mk.dataset.i), 1); state.formPhotos.unshift(p); }
+  renderFormPhotos();
+});
+
+// 큰 사진은 업로드 전에 줄여서 빠르게 올림 (실패하면 원본 업로드)
+async function shrink(file, max = 1600) {
+  if (!file.type.startsWith('image/') || file.type === 'image/gif') return file;
+  try {
+    const bmp = await createImageBitmap(file);
+    const scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
+    if (scale === 1 && file.size < 2_000_000) return file;
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * scale);
+    c.height = Math.round(bmp.height * scale);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.88));
+    return blob || file;
+  } catch {
+    return file;
+  }
+}
+
+async function uploadImage(file) {
+  const fd = new FormData();
+  fd.append('file', await shrink(file));
+  fd.append('upload_preset', CLOUDINARY_PRESET);
+  const res = await fetch(`https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD}/image/upload`, { method: 'POST', body: fd });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data?.error?.message || `업로드 실패 (${res.status})`);
+  return data.secure_url;
+}
+
+$('#photoInput').addEventListener('change', async (e) => {
+  const files = [...e.target.files];
+  e.target.value = '';
+  await Promise.all(files.map(async (f) => {
+    const slot = { uploading: true };
+    state.formPhotos.push(slot);
+    renderFormPhotos();
+    try {
+      slot.url = await uploadImage(f);
+      slot.uploading = false;
+    } catch (err) {
+      console.error(err);
+      toast('사진 업로드 실패: ' + err.message);
+      state.formPhotos.splice(state.formPhotos.indexOf(slot), 1);
+    }
+    renderFormPhotos();
+  }));
+});
+
+function openForm(it = null) {
+  state.editingId = it?.id ?? null;
+  form.reset();
+  $('#formTitle').textContent = it ? '템 수정' : '템 등록';
+  setFormVerdict(it?.verdict === 'not' ? 'not' : (it ? 'rec' : (state.verdict === 'not' ? 'not' : 'rec')));
+  fillCategorySelect(it?.category ?? (state.category !== 'all' ? state.category : categories()[0]));
+  form.itemName.value = it?.name ?? '';
+  form.pros.value = (it?.pros || []).join('\n');
+  form.cons.value = (it?.cons || []).join('\n');
+  form.sourceBy.value = it?.sourceBy ?? '';
+  form.sourceUrl.value = it?.sourceUrl ?? '';
+  form.memo.value = it?.memo ?? '';
+  state.formPhotos = (it?.photos || []).map((url) => ({ url }));
+  $('#cnNote').hidden = it ? !it.china : !state.china;
+  renderFormPhotos();
+  $('#shops').innerHTML = '';
+  (it?.shops?.length ? it.shops : [{}]).forEach((s) => $('#shops').append(shopRow(s)));
+  $('#formDlg').showModal();
+  $('#formDlg .sheet-body').scrollTop = 0;
+}
+
+$('#verdictSeg').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (b) setFormVerdict(b.dataset.v);
+});
+
+form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const name = form.itemName.value.trim();
+  if (!name) { toast('이름을 입력해 주세요.'); form.itemName.focus(); return; }
+  if (state.formPhotos.some((p) => p.uploading)) { toast('사진 업로드가 끝날 때까지 기다려 주세요.'); return; }
+
+  const shops = [...document.querySelectorAll('#shops .shop-row')].map((r) => {
+    const digits = r.querySelector('.s-price').value.replace(/[^\d]/g, '');
+    return {
+      name: r.querySelector('.s-name').value.trim(),
+      price: digits ? Number(digits) : null,
+      url: r.querySelector('.s-url').value.trim(),
+    };
+  }).filter((s) => s.name || s.price !== null || s.url);
+
+  const data = {
+    name,
+    verdict: state.formVerdict,
+    category: form.category.value || '기타',
+    pros: lines(form.pros.value),
+    cons: lines(form.cons.value),
+    shops,
+    photos: state.formPhotos.filter((p) => p.url).map((p) => p.url),
+    sourceBy: form.sourceBy.value.trim(),
+    sourceUrl: form.sourceUrl.value.trim(),
+    memo: form.memo.value.trim(),
+    china: state.editingId ? !!state.items.find((i) => i.id === state.editingId)?.china : state.china,
+    updatedAt: serverTimestamp(),
+  };
+
+  const btn = $('#saveBtn');
+  btn.disabled = true;
+  try {
+    if (state.editingId) {
+      await updateDoc(doc(db, 'items', state.editingId), data);
+      toast('수정했어요.');
+    } else {
+      await addDoc(itemsCol, { ...data, createdAt: serverTimestamp() });
+      toast('등록했어요.');
+    }
+    $('#formDlg').close();
+  } catch (err) {
+    firestoreError(err);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$('#formDlg').addEventListener('click', (e) => {
+  if (e.target.closest('[data-close]')) {
+    const dirty = form.itemName.value.trim() && !state.editingId;
+    if (dirty && !confirm('작성 중인 내용이 사라져요. 닫을까요?')) return;
+    $('#formDlg').close();
+  }
+});
+$('#newCatBtn').addEventListener('click', () => openCatManager());
+
+/* ---------- 카테고리 관리 ---------- */
+
+function renderCatList() {
+  $('#catList').innerHTML = categories().map((c) => {
+    const n = state.items.filter((i) => i.category === c).length;
+    return `<li><span>${esc(c)} <small>${n}개</small></span>
+      <button type="button" class="x" data-c="${esc(c)}" ${n ? 'disabled title="이 카테고리에 템이 있어서 지울 수 없어요"' : ''}>삭제</button></li>`;
+  }).join('');
+}
+
+function openCatManager() {
+  renderCatList();
+  $('#catDlg').showModal();
+  $('#catInput').focus();
+}
+
+$('#catForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const name = $('#catInput').value.trim();
+  if (!name) return;
+  const cats = categories();
+  if (cats.includes(name)) { toast('이미 있는 카테고리예요.'); return; }
+  $('#catInput').value = '';
+  state.savedCategories = [...cats, name];
+  renderCatList();
+  await saveCategories(state.savedCategories);
+  if ($('#formDlg').open) fillCategorySelect(name);
+});
+
+$('#catList').addEventListener('click', async (e) => {
+  const b = e.target.closest('.x');
+  if (!b || b.disabled) return;
+  state.savedCategories = categories().filter((c) => c !== b.dataset.c);
+  renderCatList();
+  await saveCategories(state.savedCategories);
+  if ($('#formDlg').open) fillCategorySelect($('#catSelect').value);
+});
+
+$('#catDlg').addEventListener('click', (e) => {
+  if (e.target.closest('[data-close]')) $('#catDlg').close();
+});
+$('#catDlg').addEventListener('close', () => {
+  if ($('#formDlg').open) fillCategorySelect($('#catSelect').value);
+  render();
+});
+
+/* ---------- 상단 컨트롤 ---------- */
+
+function applyChina() {
+  document.body.classList.toggle('cn', state.china);
+  const b = $('#cnBtn');
+  b.setAttribute('aria-pressed', String(state.china));
+  b.classList.toggle('on', state.china);
+  localStorage.setItem('cnMode', state.china ? '1' : '0');
+  render();
+}
+$('#cnBtn').addEventListener('click', () => { state.china = !state.china; applyChina(); });
+$('#addBtn').addEventListener('click', () => openForm());
+$('#emptyAdd').addEventListener('click', () => openForm());
+
+$('#verdictTabs').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  state.verdict = b.dataset.v;
+  document.querySelectorAll('#verdictTabs button').forEach((x) => x.classList.toggle('on', x === b));
+  render();
+});
+
+$('#catChips').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.c === '__manage') { openCatManager(); return; }
+  state.category = b.dataset.c;
+  render();
+});
+
+$('#search').addEventListener('input', (e) => { state.search = e.target.value; render(); });
+$('#sort').addEventListener('change', (e) => { state.sort = e.target.value; render(); });
+$('#grid').addEventListener('click', (e) => {
+  const c = e.target.closest('.card');
+  if (c) openDetail(c.dataset.id);
+});
+
+applyChina();
