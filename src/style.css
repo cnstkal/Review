@@ -98,10 +98,10 @@ body.cn .cats button.on { background: var(--brand); color: var(--brand-ink); }
   flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px;
   background: var(--bg); border-radius: var(--r-sm); padding: 0 12px; color: var(--mute);
 }
-.search input { flex: 1; min-width: 0; border: 0; background: none; padding: 11px 0; font-size: 15px; color: var(--ink); outline: none; }
+.search input { flex: 1; min-width: 0; border: 0; background: none; padding: 11px 0; font-size: 16px; color: var(--ink); outline: none; }
 .search:focus-within { box-shadow: 0 0 0 2px var(--ink); }
 .toolbar select {
-  border: 0; background: var(--bg); border-radius: var(--r-sm); padding: 0 10px; font-size: 14px; font-weight: 600;
+  border: 0; background: var(--bg); border-radius: var(--r-sm); padding: 0 10px; font-size: 16px; font-weight: 600;
 }
 
 /* ───────── 목록 ───────── */
@@ -304,3 +304,7 @@ dialog .toast { bottom: calc(24px + env(safe-area-inset-bottom)); }
 .facts a { color: var(--rec); font-weight: 600; display: inline-flex; align-items: center; gap: 4px; text-decoration: none; }
 .menus { list-style: none; margin: 0; padding: 0; }
 .menus li { padding: 11px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
+
+/* 자동 확대 방지: 입력칸은 16px 이상(iOS는 그보다 작으면 입력할 때 확대), 두 번 탭 확대는 touch-action으로 끔 */
+input, select, textarea { font-size: max(16px, 1em); }
+html, a, button, input, select, textarea, label, [role="button"] { touch-action: manipulation; }
