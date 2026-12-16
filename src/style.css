@@ -316,3 +316,10 @@ html, a, button, input, select, textarea, label, [role="button"] { touch-action:
 dialog.sheet, #itemForm, .sheet-body { max-width: 100%; overflow-x: hidden; }
 .field, .field > *, .shop-row > * { min-width: 0; max-width: 100%; }
 .field textarea, .field input, .field select { width: 100%; max-width: 100%; }
+
+/* 화장품: 파는 곳 빠른 선택 */
+.quick-shops { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: -4px 0 12px; }
+.quick-shops[hidden] { display: none; }
+.quick-shops > span { font-size: 13px; font-weight: 600; color: var(--mute); margin-right: 2px; }
+.chip { border: 0; background: var(--bg); border-radius: 999px; padding: 7px 13px; font-size: 14px; font-weight: 700; }
+.chip:active { background: var(--line); }

@@ -255,19 +255,38 @@ $('#detail').addEventListener('click', async (e) => {
 /* ---------- 등록/수정 폼 ---------- */
 
 const form = $('#itemForm');
-$('#catSelect').addEventListener('change', () => { $('#restFields').hidden = $('#catSelect').value !== REST; });
+$('#catSelect').addEventListener('change', () => syncCategoryUI());
 
 function fillCategorySelect(selected) {
   const cats = categories();
   if (selected && !cats.includes(selected)) cats.push(selected);
   $('#catSelect').innerHTML = cats.map((c) => `<option ${c === selected ? 'selected' : ''}>${esc(c)}</option>`).join('');
-  $('#restFields').hidden = $('#catSelect').value !== REST;
+  syncCategoryUI();
 }
 
 function setFormVerdict(v) {
   state.formVerdict = v;
   document.querySelectorAll('#verdictSeg button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
 }
+
+// 카테고리에 따라 입력칸 보이기/숨기기
+function syncCategoryUI() {
+  const c = $('#catSelect').value;
+  $('#restFields').hidden = c !== REST;
+  $('#quickShops').hidden = c !== '화장품';
+}
+
+// 화장품일 때 올리브영·다이소를 누르면 파는 곳에 바로 추가
+$('#quickShops').addEventListener('click', (e) => {
+  const b = e.target.closest('.chip');
+  if (!b) return;
+  const name = b.dataset.shop;
+  const names = [...document.querySelectorAll('#shops .s-name')].map((i) => i.value.trim());
+  if (names.includes(name)) { toast("이미 추가되어 있는 곳이에요."); return; }
+  const empty = [...document.querySelectorAll('#shops .s-name')].find((i) => !i.value.trim());
+  if (empty) { empty.value = name; empty.closest('.shop-row').querySelector('.s-price').focus(); }
+  else { const row = shopRow({ name }); $('#shops').append(row); row.querySelector('.s-price').focus(); }
+});
 
 function shopRow(s = {}) {
   const row = document.createElement('div');
