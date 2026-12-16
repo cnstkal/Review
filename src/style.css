@@ -113,12 +113,8 @@ main { max-width: 760px; margin: 0 auto; padding: 0 20px 120px; }
 .card {
   position: relative; display: grid; grid-template-columns: 76px 1fr auto; gap: 14px; align-items: center;
   width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line); background: none;
-  padding: 16px 0 16px 14px;
+  padding: 16px 0;
 }
-.card::before {
-  content: ""; position: absolute; left: 0; top: 16px; bottom: 16px; width: 3px; border-radius: 2px; background: var(--rec);
-}
-.card.not::before { background: var(--not); }
 .thumb {
   width: 76px; height: 76px; border-radius: var(--r-sm); background: #e8ebee; overflow: hidden;
   display: grid; place-items: center; color: #aab1ba;
