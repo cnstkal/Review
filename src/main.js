@@ -278,9 +278,49 @@ function checkDup() {
   if (d) $('#dupText').textContent = `같은 이름의 ${VERDICT[d.verdict]?.label || ''}템 "${d.name}"이(가) 이미 있어요.`;
 }
 form.itemName.addEventListener('input', checkDup);
+// 지금 등록 화면에 입력·붙여넣은 내용을 읽어 둠
+function collectForm() {
+  return {
+    pros: lines(form.pros.value),
+    cons: lines(form.cons.value),
+    memo: form.memo.value.trim(),
+    sourceBy: form.sourceBy.value.trim(),
+    sourceUrl: form.sourceUrl.value.trim(),
+    photos: state.formPhotos.filter((p) => p.url).map((p) => p.url),
+    shops: [...document.querySelectorAll('#shops .shop-row')].map((r) => {
+      const digits = r.querySelector('.s-price').value.replace(/[^\d]/g, '');
+      return { name: r.querySelector('.s-name').value.trim(), price: digits ? Number(digits) : null, url: r.querySelector('.s-url').value.trim() };
+    }).filter((s) => s.name || s.price !== null || s.url),
+  };
+}
+
+// 같은 이름의 기존 템을 불러오면서, 그전에 입력·붙여넣은 내용을 기존 템에 이어서 합침
 $('#dupLoad').addEventListener('click', () => {
   const d = state.items.find((i) => i.id === state.dupId);
-  if (d) { openForm(d); toast('기존 템을 불러왔어요. 이어서 수정하세요.'); }
+  if (!d) return;
+  const pending = collectForm();
+  openForm(d);
+  const cur = collectForm();
+  const uniq = (arr) => [...new Set(arr.filter(Boolean))];
+
+  form.pros.value = uniq([...cur.pros, ...pending.pros]).join('\n');
+  form.cons.value = uniq([...cur.cons, ...pending.cons]).join('\n');
+  form.memo.value = uniq([cur.memo, pending.memo]).join('\n');
+  form.sourceBy.value = cur.sourceBy || pending.sourceBy;
+  form.sourceUrl.value = cur.sourceUrl || pending.sourceUrl;
+
+  // 판매처: 같은 이름은 기존 것 유지, 새 곳만 추가
+  const names = new Set(cur.shops.map((s) => norm(s.name)));
+  const merged = [...cur.shops, ...pending.shops.filter((s) => !names.has(norm(s.name)))];
+  $('#shops').innerHTML = '';
+  (merged.length ? merged : [{}]).forEach((s) => $('#shops').append(shopRow(s)));
+
+  // 사진: 중복 없이 추가
+  const have = new Set(state.formPhotos.map((p) => p.url));
+  state.formPhotos = [...state.formPhotos, ...pending.photos.filter((u) => !have.has(u)).map((url) => ({ url }))];
+  renderFormPhotos();
+
+  toast('기존 템을 불러와 방금 붙여넣은 내용을 합쳤어요.');
 });
 
 function fillCategorySelect(selected) {
