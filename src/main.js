@@ -21,6 +21,32 @@ const icon = (name, cls = 'ic') => `<svg class="${cls}" viewBox="0 0 24 24" fill
 
 const DEFAULT_CATEGORIES = ['화장품', '식당', '패션', '생활용품', '전자기기', '기타'];
 const REST = '식당';
+const BEAUTY = '화장품';
+
+// 화장품 세부 카테고리: 이름에 들어간 단어로 자동 분류 (위에 있는 것부터 먼저 검사)
+const SUBCATS = [
+  ['도구', /브러시|브러쉬|퍼프|기름종이|뷰러|스펀지|brush|puff/i],
+  ['선케어', /선크림|선스틱|선쿠션|선세럼|선젤|선밀크|선로션|선블록|선케어|썬|자외선|spf|sun/i],
+  ['클렌징', /클렌징|클렌저|폼클|리무버|필링|스크럽|cleans/i],
+  ['립', /립|틴트|글로스|루즈|lip|tint/i],
+  ['아이섀도우', /섀도|쉐도|새도|팔레트|shadow|palette/i],
+  ['아이라이너', /라이너|펜슬|애교살|liner|pencil/i],
+  ['마스카라', /마스카라|mascara/i],
+  ['브로우', /브로우|눈썹|brow/i],
+  ['블러셔', /블러셔|블러쉬|러쉬|치크|blush/i],
+  ['하이라이터·쉐딩', /하이라이터|쉐딩|셰딩|컨투어|highlight/i],
+  ['베이스', /쿠션|파운데이션|코렉터|픽서|파데|프라이머|컨실러|베이스|톤업|비비|팩트|파우더|cushion|foundation|primer|concealer/i],
+  ['헤어', /샴푸|린스|트리트먼트|헤어|두피|shampoo|hair/i],
+  ['바디', /바디|핸드|풋크림|데오|body|hand/i],
+  ['향수', /향수|퍼퓸|오드|코롱|perfume|parfum/i],
+  ['네일', /네일|매니큐어|nail/i],
+  ['마스크팩', /마스크|팩(?!토리)|mask/i],
+  ['세럼·앰플', /세럼|앰플|에센스|부스터|레티놀|오일|비타민|나이아신|서스펜션|serum|ampoule|essence|oil/i],
+  ['토너·패드', /토너|패드|미스트|소프트너|각질|bha|aha|pha|toner|pad|mist/i],
+  ['크림·로션', /크림|로션|에멀전|에멀젼|젤|밤|cream|lotion/i],
+];
+const SUB_NAMES = [...SUBCATS.map(([n]) => n), '기타'];
+const guessSub = (name) => (SUBCATS.find(([, re]) => re.test(String(name || ''))) || ['기타'])[0];
 const norm = (s) => String(s || '').toLowerCase().replace(/\s+/g, '');
 // 추천·애매·비추 표시 정보
 const VERDICT = {
@@ -43,6 +69,7 @@ const state = {
   savedCategories: null, // Firestore에 저장된 목록 (없으면 기본값 사용)
   verdict: 'all',
   category: 'all',
+  sub: 'all',
   search: '',
   sort: 'new',
   editingId: null,
@@ -103,6 +130,9 @@ function normalizeItem(id, raw = {}) {
     name: String(raw.name ?? '').trim() || '(이름 없음)',
     verdict: VERDICT[raw.verdict] ? raw.verdict : 'rec',
     category: String(raw.category ?? ''),
+    // 예전에 저장한 화장품도 이름으로 세부 카테고리를 자동으로 붙여서 보여줌
+    subAuto: !SUB_NAMES.includes(raw.sub),
+    sub: String(raw.category ?? '') === BEAUTY ? (SUB_NAMES.includes(raw.sub) ? raw.sub : guessSub(raw.name)) : '',
     pros: listLines(asArray(raw.pros).map(String).join('\n')),
     cons: listLines(asArray(raw.cons).map(String).join('\n')),
     shops,
@@ -186,8 +216,9 @@ function filtered() {
     if (state.china && !it.china) return false;
     if (state.verdict !== 'all' && it.verdict !== state.verdict) return false;
     if (state.category !== 'all' && it.category !== state.category) return false;
+    if (state.category === BEAUTY && state.sub !== 'all' && it.sub !== state.sub) return false;
     if (!q) return true;
-    const hay = [it.name, it.nameEn, it.nameZh, it.address, it.category, it.memo, it.sourceBy, ...(it.pros || []), ...(it.cons || []), ...(it.menus || []),
+    const hay = [it.name, it.nameEn, it.nameZh, it.address, it.category, it.sub, it.memo, it.sourceBy, ...(it.pros || []), ...(it.cons || []), ...(it.menus || []),
       ...(it.shops || []).map((s) => s.name)].join(' ').toLowerCase();
     return hay.includes(q);
   });
@@ -215,6 +246,20 @@ function render() {
     cats.map((c) => `<button data-c="${esc(c)}" class="${state.category === c ? 'on' : ''}">${esc(c)}<small>${countIn(c)}</small></button>`).join('') +
     `<button data-c="__manage" class="manage" aria-label="카테고리 관리">${icon('sliders')}</button>`;
 
+  // 화장품을 고르면 세부 카테고리 칩을 한 줄 더 보여줌 (있는 것만)
+  const subBox = $('#subChips');
+  if (state.category === BEAUTY) {
+    const inCat = scoped.filter((i) => i.category === BEAUTY && (state.verdict === 'all' || i.verdict === state.verdict));
+    const subs = SUB_NAMES.filter((n) => inCat.some((i) => i.sub === n));
+    if (state.sub !== 'all' && !subs.includes(state.sub)) state.sub = 'all';
+    subBox.innerHTML = `<button data-s="all" class="${state.sub === 'all' ? 'on' : ''}">전체</button>` +
+      subs.map((n) => `<button data-s="${esc(n)}" class="${state.sub === n ? 'on' : ''}">${esc(n)}<small>${inCat.filter((i) => i.sub === n).length}</small></button>`).join('');
+    subBox.hidden = subs.length === 0;
+  } else {
+    state.sub = 'all';
+    subBox.hidden = true;
+  }
+
   const list = filtered();
   $('#count').textContent = state.items.length ? `${list.length}개` : '';
   $('#sub').textContent = state.china ? `중국에서 살 수 있는 템 ${scoped.length}개` : `저장한 템 ${state.items.length}개`;
@@ -233,7 +278,7 @@ function card(it) {
     <button class="card ${vi.cls}" data-id="${esc(it.id)}">
       <span class="thumb">${photo ? `<img src="${esc(thumb(photo, 300))}" alt="" loading="lazy" />` : icon('box')}</span>
       <span class="body">
-        <span class="meta"><b class="v">${vi.label}</b>${esc(it.category || '')}${it.china ? '<em class="cn-tag">중국구매</em>' : ''}</span>
+        <span class="meta"><b class="v">${vi.label}</b>${esc(it.category || '')}${it.sub ? ` · ${esc(it.sub)}` : ''}${it.china ? '<em class="cn-tag">중국구매</em>' : ''}</span>
         <strong class="name">${esc(it.name)}</strong>
         ${point ? `<span class="point">${icon(it.verdict === 'not' ? 'minus' : 'check', 'ic sm')}<span>${esc(point)}</span></span>` : ''}
       </span>
@@ -263,7 +308,7 @@ function renderDetail(it) {
     </div>
     <div class="sheet-body detail ${vi.cls}">
       ${it.photos?.length ? `<div class="gallery">${it.photos.map((p) => `<a href="${esc(p)}" target="_blank" rel="noopener"><img src="${esc(thumb(p, 900))}" alt="" /></a>`).join('')}</div>` : ''}
-      <p class="d-meta"><b class="v">${icon(vi.icon, 'ic sm')}${vi.label}템</b>${esc(it.category || '')}${it.china ? '<em class="cn-tag">중국구매</em>' : ''}</p>
+      <p class="d-meta"><b class="v">${icon(vi.icon, 'ic sm')}${vi.label}템</b>${esc(it.category || '')}${it.sub ? ` · ${esc(it.sub)}` : ''}${it.china ? '<em class="cn-tag">중국구매</em>' : ''}</p>
       <h3 class="d-name">${esc(it.name)}</h3>
       ${low !== null ? `<p class="d-price"><b>${low.toLocaleString('ko-KR')}</b>원${shops.length > 1 ? '<i>최저가</i>' : ''}</p>` : ''}
 
@@ -409,8 +454,18 @@ function autoVerdict() {
 function syncCategoryUI() {
   const c = $('#catSelect').value;
   $('#restFields').hidden = c !== REST;
-  $('#quickShops').hidden = c !== '화장품';
+  $('#quickShops').hidden = c !== BEAUTY;
+  $('#subField').hidden = c !== BEAUTY;
+  autoSub();
 }
+
+// 세부 카테고리: 직접 고르기 전까지는 이름을 보고 자동으로 맞춰 줌
+function autoSub() {
+  if (state.subManual) return;
+  $('#subSelect').value = guessSub(form.itemName.value);
+}
+$('#subSelect').addEventListener('change', () => { state.subManual = true; });
+form.itemName.addEventListener('input', autoSub);
 
 // 화장품일 때 올리브영·다이소를 누르면 파는 곳에 바로 추가
 $('#quickShops').addEventListener('click', (e) => {
@@ -426,7 +481,7 @@ $('#quickShops').addEventListener('click', (e) => {
 
 // 원클릭 붙여넣기: 클립보드의 "이름: / 판매처: / 가격: / 카테고리:" 양식을 읽어 등록 화면을 채움
 function parseClip(text) {
-  const KEYS = { 이름: 'name', 제품명: 'name', 상품명: 'name', 제품: 'name', 판매처: 'shop', 구매처: 'shop', 파는곳: 'shop', 가격: 'price', 카테고리: 'category', 장점: 'pros', 단점: 'cons' };
+  const KEYS = { 이름: 'name', 제품명: 'name', 상품명: 'name', 제품: 'name', 판매처: 'shop', 구매처: 'shop', 파는곳: 'shop', 가격: 'price', 카테고리: 'category', 세부카테고리: 'sub', 세부: 'sub', 장점: 'pros', 단점: 'cons' };
   const LIST = { pros: true, cons: true };
   // 한 줄에 여러 개면 쉼표·슬래시 등으로 나눔. 줄머리 기호(-, •, ·)는 제거
   const items = (v) => listLines(String(v).split(/,(?!\d{3}(?!\d))|[，、;]|\s\/\s/).join('\n'));
@@ -499,6 +554,7 @@ async function pasteNew() {
   }
   if (d.pros) form.pros.value = d.pros.join('\n');
   if (d.cons) form.cons.value = d.cons.join('\n');
+  if (d.sub && SUB_NAMES.includes(d.sub.trim())) { $('#subSelect').value = d.sub.trim(); state.subManual = true; } else autoSub();
   autoVerdict();
   checkDup();
   toast('채웠어요. 내용을 확인하고 저장하세요.');
@@ -605,6 +661,8 @@ function openForm(it = null) {
   $('#dupBox').hidden = true;
   fillCategorySelect(it?.category ?? (state.category !== 'all' ? state.category : categories()[0]));
   form.itemName.value = it?.name ?? '';
+  state.subManual = !!it?.sub && !it.subAuto;
+  if (state.subManual) $('#subSelect').value = it.sub; else autoSub();
   form.pros.value = (it?.pros || []).join('\n');
   form.cons.value = (it?.cons || []).join('\n');
   form.sourceBy.value = it?.sourceBy ?? '';
@@ -662,6 +720,7 @@ form.addEventListener('submit', async (e) => {
     name,
     verdict: state.formVerdict,
     category: form.category.value || '기타',
+    sub: form.category.value === BEAUTY ? $('#subSelect').value : '',
     pros: listLines(form.pros.value),
     cons: listLines(form.cons.value),
     shops,
@@ -781,6 +840,13 @@ $('#verdictTabs').addEventListener('click', (e) => {
   if (!b) return;
   state.verdict = b.dataset.v;
   document.querySelectorAll('#verdictTabs button').forEach((x) => x.classList.toggle('on', x === b));
+  render();
+});
+
+$('#subChips').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  state.sub = b.dataset.s;
   render();
 });
 

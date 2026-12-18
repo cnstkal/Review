@@ -345,3 +345,8 @@ dialog.sheet, #itemForm, .sheet-body { max-width: 100%; overflow-x: hidden; }
 }
 .paste-in .ic { width: 18px; height: 18px; flex: none; }
 .paste-in small { display: block; font-size: 12px; font-weight: 500; color: var(--mute); margin-top: 2px; }
+
+/* 화장품 세부 카테고리 줄 */
+.cats[hidden], .field[hidden] { display: none; }
+.cats.sub { padding-top: 0; }
+.cats.sub button { font-size: 13px; padding: 5px 11px; }
