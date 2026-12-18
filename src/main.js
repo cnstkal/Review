@@ -58,7 +58,34 @@ const SUB_NAMES = ['클렌징', '토너·패드', '세럼·앰플', '크림·로
 // 스킨케어는 이름 끝쪽에 있는 단어가 종류임 (예: "미스트 세럼" → 세럼, "에센스 패드" → 패드)
 const SKIN = ['토너·패드', '세럼·앰플', '크림·로션', '마스크팩'];
 const lastHit = (re, t) => { let at = -1; for (const m of t.matchAll(new RegExp(re.source, re.flags.replace('g', '') + 'g'))) at = m.index + m[0].length; return at; };
-const guessSub = (name) => {
+// 식품 세부 카테고리 (위에 있을수록 먼저 맞춤)
+const FOOD = '식품';
+const FOOD_SUBCATS = [
+  ['아이스크림', /아이스크림|빙수|雪糕|冰淇淋/i],
+  ['커피', /커피|라떼|아메리카노|咖啡|coffee/i],
+  ['견과·말린과일', /견과|아몬드|해바라기씨|호두|땅콩|말랭이|말린|건과|산사|大枣|坚果|芒果干|瓜子/],
+  ['라면·면', /라면|누들|우육면|탕면|쏸라펀|뤄쓰펀|몐피|미펀|당면|면$|펀$|粉|面/],
+  ['간식·안주', /곤약|다시마|친쭈이|웨이룽|오리목|오리\s?혀|닭발|펑자오|더우간|두부간|쑤마오두|피단|송화단|육포(?!도)|소시지|卫龙|辣条|鸭/],
+  ['과자', /과자|칩|크래커|쿠키|비스킷|웨하스|웨이퍼|센베이|쉐빙(?!청)|포키|스틱|스낵|파이|샌드|감자튀김|타오수|오레오|薯片|饼干|仙贝|雪饼/],
+  ['빵·디저트', /케이크|스위스\s?롤|롤케|푸딩|타르트|페이스트리|월병|위에빙|사치마|샤오베이|티라미수|빵|蛋糕|布丁|月饼/],
+  ['사탕·젤리·초콜릿', /사탕|캔디|젤리|초콜릿|초코|누가|마시멜로|奶糖|果冻|糖/],
+  ['밀크티·차', /밀크티|버블티|차$|차\s|茶|자스민|우롱|홍차|녹차|양즈간루|다육포도|마키아토|헤이티|나이쉐|패왕차희|차백도|차바이다오|구밍|미쉐빙청|차옌|이디엔디엔/],
+  ['음료·유제품', /우유|요거트|요구르트|유산균|두유|음료|탄산|콜라|사이다|주스|서차오수|생수|乳|奶|豆奶|养乐多|饮/],
+  ['소스·양념', /소스|양념|훠궈|조미료|라오간마|老干妈|火锅|酱/],
+  ['술', /술|맥주|바이주|와인|고량주|酒/],
+];
+const FOOD_NAMES = [...FOOD_SUBCATS.map(([n]) => n), '기타'];
+// 카테고리마다 세부 카테고리 규칙
+const SUB_RULES = { [BEAUTY]: { rules: SUBCATS, names: SUB_NAMES }, [FOOD]: { rules: FOOD_SUBCATS, names: FOOD_NAMES } };
+const subNames = (cat) => SUB_RULES[cat]?.names || null;
+const guessSub = (name, cat = BEAUTY) => {
+  const R = SUB_RULES[cat];
+  if (!R) return '';
+  if (cat !== BEAUTY) {
+    let t = String(name || '').replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').trim();
+    const hit = R.rules.find(([, re]) => re.test(t)) || R.rules.find(([, re]) => re.test(String(name || '')));
+    return hit ? hit[0] : '기타';
+  }
   // 괄호 안(색상·구성)은 빼고 보되, 그래도 모르면 괄호 안까지 봄
   let t = String(name || '').replace(/\([^)]*\)|\[[^\]]*\]/g, ' ');
   let first = SUBCATS.find(([, re]) => re.test(t));
@@ -200,8 +227,8 @@ function normalizeItem(id, raw = {}) {
     verdict: VERDICT[raw.verdict] ? raw.verdict : 'rec',
     category: String(raw.category ?? ''),
     // 예전에 저장한 화장품도 이름으로 세부 카테고리를 자동으로 붙여서 보여줌
-    subAuto: !SUB_NAMES.includes(raw.sub),
-    sub: String(raw.category ?? '') === BEAUTY ? (SUB_NAMES.includes(raw.sub) ? raw.sub : guessSub(raw.name)) : '',
+    subAuto: !subNames(String(raw.category ?? ''))?.includes(raw.sub),
+    sub: subNames(String(raw.category ?? '')) ? (subNames(String(raw.category ?? '')).includes(raw.sub) ? raw.sub : guessSub(raw.name, String(raw.category ?? ''))) : '',
     pros: listLines(asArray(raw.pros).map(String).join('\n')),
     cons: listLines(asArray(raw.cons).map(String).join('\n')),
     shops,
@@ -296,7 +323,7 @@ function filtered() {
     if (state.category !== 'all' && it.category !== state.category) return false;
     if (state.own === 'bought' && !it.bought) return false;
     if (state.own === 'notyet' && it.bought) return false;
-    if (state.category === BEAUTY && state.sub !== 'all' && it.sub !== state.sub) return false;
+    if (subNames(state.category) && state.sub !== 'all' && it.sub !== state.sub) return false;
     if (!q) return true;
     const hay = [it.name, it.nameEn, it.nameZh, it.address, it.region, it.category, it.sub, it.memo, it.sourceBy, ...(it.pros || []), ...(it.cons || []), ...(it.menus || []),
       ...(it.shops || []).map((s) => s.name)].join(' ').toLowerCase();
@@ -328,9 +355,9 @@ function render() {
 
   // 화장품을 고르면 세부 카테고리 칩을 한 줄 더 보여줌 (있는 것만)
   const subBox = $('#subChips');
-  if (state.category === BEAUTY) {
-    const inCat = scoped.filter((i) => i.category === BEAUTY && (state.verdict === 'all' || i.verdict === state.verdict));
-    const subs = SUB_NAMES.filter((n) => inCat.some((i) => i.sub === n));
+  if (subNames(state.category)) {
+    const inCat = scoped.filter((i) => i.category === state.category && (state.verdict === 'all' || i.verdict === state.verdict));
+    const subs = subNames(state.category).filter((n) => inCat.some((i) => i.sub === n));
     if (state.sub !== 'all' && !subs.includes(state.sub)) state.sub = 'all';
     subBox.innerHTML = `<button data-s="all" class="${state.sub === 'all' ? 'on' : ''}">전체</button>` +
       subs.map((n) => `<button data-s="${esc(n)}" class="${state.sub === n ? 'on' : ''}">${esc(n)}<small>${inCat.filter((i) => i.sub === n).length}</small></button>`).join('');
@@ -590,16 +617,22 @@ function syncCategoryUI() {
   const c = $('#catSelect').value;
   $('#restFields').hidden = c !== REST;
   $('#quickShops').hidden = c !== BEAUTY || !QUICK_SHOPS.length;
-  $('#subField').hidden = c !== BEAUTY;
+  const names = subNames(c);
+  $('#subField').hidden = !names;
+  if (names && $('#subSelect').dataset.cat !== c) {
+    $('#subSelect').innerHTML = names.map((n) => `<option>${esc(n)}</option>`).join('');
+    $('#subSelect').dataset.cat = c;
+    state.subManual = false;
+  }
   autoSub();
 }
 
 // 세부 카테고리: 직접 고르기 전까지는 이름을 보고 자동으로 맞춰 줌
 function autoSub() {
   if (state.subManual) return;
-  $('#subSelect').value = guessSub(form.itemName.value);
+  const c = $('#catSelect').value;
+  if (subNames(c)) $('#subSelect').value = guessSub(form.itemName.value, c);
 }
-$('#subSelect').innerHTML = SUB_NAMES.map((n) => `<option>${esc(n)}</option>`).join('');
 $('#subSelect').addEventListener('change', () => { state.subManual = true; });
 form.itemName.addEventListener('input', autoSub);
 
@@ -692,7 +725,7 @@ async function pasteNew() {
   if (d.pros) form.pros.value = d.pros.join('\n');
   if (d.cons) form.cons.value = d.cons.join('\n');
   if (CHINA_APP && d.region) form.region.value = String(d.region).trim();
-  if (d.sub && SUB_NAMES.includes(d.sub.trim())) { $('#subSelect').value = d.sub.trim(); state.subManual = true; } else autoSub();
+  if (d.sub && subNames($('#catSelect').value)?.includes(d.sub.trim())) { $('#subSelect').value = d.sub.trim(); state.subManual = true; } else autoSub();
   autoVerdict();
   checkDup();
   toast('채웠어요. 내용을 확인하고 저장하세요.');
@@ -890,7 +923,7 @@ form.addEventListener('submit', async (e) => {
     name,
     verdict: state.formVerdict,
     category: form.category.value || '기타',
-    sub: form.category.value === BEAUTY ? $('#subSelect').value : '',
+    sub: subNames(form.category.value) ? $('#subSelect').value : '',
     pros: listLines(form.pros.value),
     cons: listLines(form.cons.value),
     shops,
