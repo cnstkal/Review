@@ -15,6 +15,7 @@ const ICONS = {
   "down": "<path d=\"M17 14V2\"/><path d=\"M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z\"/>",
   "plane": "<path d=\"M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z\"/>",
   "camera": "<path d=\"M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z\"/><circle cx=\"12\" cy=\"13\" r=\"3\"/>",
+  "pin": "<path d=\"M20 10c0 4.99-5.54 10.19-7.4 11.8a1 1 0 0 1-1.2 0C9.54 20.19 4 14.99 4 10a8 8 0 0 1 16 0\"/><circle cx=\"12\" cy=\"10\" r=\"3\"/>",
   "box": "<path d=\"M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z\"/><path d=\"m3.3 7 8.7 5 8.7-5\"/><path d=\"M12 22V12\"/>",
   "sliders": "<path d=\"M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6\"/>",
   "x": "<path d=\"M18 6 6 18M6 6l12 12\"/>",
@@ -208,6 +209,7 @@ function normalizeItem(id, raw = {}) {
     hours: asArray(raw.hours).map(String).filter(Boolean),
     menus: asArray(raw.menus).map(String).filter(Boolean),
     china: !!raw.china,
+    region: String(raw.region ?? '').trim(), // 중국 앱: 지역(도시) — 비어 있으면 없는 것
     bought: !!raw.bought,
   };
 }
@@ -296,7 +298,7 @@ function filtered() {
     if (state.own === 'notyet' && it.bought) return false;
     if (state.category === BEAUTY && state.sub !== 'all' && it.sub !== state.sub) return false;
     if (!q) return true;
-    const hay = [it.name, it.nameEn, it.nameZh, it.address, it.category, it.sub, it.memo, it.sourceBy, ...(it.pros || []), ...(it.cons || []), ...(it.menus || []),
+    const hay = [it.name, it.nameEn, it.nameZh, it.address, it.region, it.category, it.sub, it.memo, it.sourceBy, ...(it.pros || []), ...(it.cons || []), ...(it.menus || []),
       ...(it.shops || []).map((s) => s.name)].join(' ').toLowerCase();
     return hay.includes(q);
   });
@@ -366,7 +368,7 @@ function card(it) {
     <button class="card ${vi.cls}${it.bought ? ' bought' : ''}" data-id="${esc(it.id)}">
       <span class="thumb">${photo ? `<img src="${esc(thumb(photo, 300))}" alt="" loading="lazy" />` : icon('box')}</span>
       <span class="body">
-        <span class="meta"><b class="v">${vi.label}</b>${esc(it.category || '')}${it.sub ? ` · ${esc(it.sub)}` : ''}${it.china && !CHINA_APP ? '<em class="cn-tag">중국구매</em>' : ''}${it.bought ? '<em class="bought-tag">구매함</em>' : ''}</span>
+        <span class="meta"><b class="v">${vi.label}</b>${esc(it.category || '')}${it.sub ? ` · ${esc(it.sub)}` : ''}${it.region ? `<em class="region-tag">${icon('pin', 'ic sm')}${esc(it.region)}</em>` : ''}${it.china && !CHINA_APP ? '<em class="cn-tag">중국구매</em>' : ''}${it.bought ? '<em class="bought-tag">구매함</em>' : ''}</span>
         <strong class="name">${esc(it.name)}</strong>
         ${point ? `<span class="point">${icon(it.verdict === 'not' ? 'minus' : 'check', 'ic sm')}<span>${esc(point)}</span></span>` : ''}
       </span>
@@ -403,7 +405,7 @@ function renderDetail(it) {
     </div>
     <div class="sheet-body detail ${vi.cls}">
       ${it.photos?.length ? `<div class="gallery">${it.photos.map((p) => `<a href="${esc(p)}" target="_blank" rel="noopener"><img src="${esc(thumb(p, 900))}" alt="" /></a>`).join('')}</div>` : ''}
-      <p class="d-meta"><b class="v">${icon(vi.icon, 'ic sm')}${vi.label}템</b>${esc(it.category || '')}${it.sub ? ` · ${esc(it.sub)}` : ''}${it.china && !CHINA_APP ? '<em class="cn-tag">중국구매</em>' : ''}${it.bought ? '<em class="bought-tag">구매함</em>' : ''}</p>
+      <p class="d-meta"><b class="v">${icon(vi.icon, 'ic sm')}${vi.label}템</b>${esc(it.category || '')}${it.sub ? ` · ${esc(it.sub)}` : ''}${it.region ? `<em class="region-tag">${icon('pin', 'ic sm')}${esc(it.region)}</em>` : ''}${it.china && !CHINA_APP ? '<em class="cn-tag">중국구매</em>' : ''}${it.bought ? '<em class="bought-tag">구매함</em>' : ''}</p>
       <h3 class="d-name">${esc(it.name)}</h3>
       ${head !== null ? `<p class="d-price"><b>${head.toLocaleString('ko-KR')}</b>원${headCny != null ? `<span class="cny">${fmtCny(headCny)}</span>` : ''}${showLow && priced.length > 1 ? '<i>최저가</i>' : ''}</p>` : ''}
 
@@ -500,6 +502,7 @@ function collectForm() {
     pros: listLines(form.pros.value),
     cons: listLines(form.cons.value),
     memo: form.memo.value.trim(),
+    region: form.region.value.trim(),
     sourceBy: form.sourceBy.value.trim(),
     sourceUrl: form.sourceUrl.value.trim(),
     photos: state.formPhotos.filter((p) => p.url).map((p) => p.url),
@@ -529,6 +532,7 @@ $('#dupLoad').addEventListener('click', () => {
   autoVerdict();
   form.memo.value = uniq([cur.memo, pending.memo]).join('\n');
   form.sourceBy.value = cur.sourceBy || pending.sourceBy;
+  form.region.value = cur.region || pending.region;
   form.sourceUrl.value = cur.sourceUrl || pending.sourceUrl;
 
   // 판매처: 같은 이름은 기존 것 유지, 새 곳만 추가
@@ -573,6 +577,15 @@ function autoVerdict() {
 }
 
 // 카테고리에 따라 입력칸 보이기/숨기기
+// 중국 앱: 지역 칸 (자세한 주소 말고 도시 정도). 자주 가는 곳 + 이미 쓴 지역을 추천 목록으로
+const REGIONS = ['상하이', '충칭', '베이징', '청두', '광저우', '선전', '항저우', '시안', '칭다오', '홍콩', '마카오', '난징', '쑤저우', '샤먼', '하얼빈', '다롄', '장자제', '구이린', '쿤밍', '톈진'];
+function fillRegionList() {
+  $('#regionField').hidden = !CHINA_APP;
+  if (!CHINA_APP) return;
+  const used = state.items.filter((i) => i.china && i.region).map((i) => i.region);
+  $('#regionList').innerHTML = [...new Set([...used, ...REGIONS])].map((r) => `<option value="${esc(r)}"></option>`).join('');
+}
+
 function syncCategoryUI() {
   const c = $('#catSelect').value;
   $('#restFields').hidden = c !== REST;
@@ -605,7 +618,7 @@ $('#quickShops').addEventListener('click', (e) => {
 
 // 원클릭 붙여넣기: 클립보드의 "이름: / 판매처: / 가격: / 카테고리:" 양식을 읽어 등록 화면을 채움
 function parseClip(text) {
-  const KEYS = { 이름: 'name', 제품명: 'name', 상품명: 'name', 제품: 'name', 판매처: 'shop', 구매처: 'shop', 파는곳: 'shop', 가격: 'price', 카테고리: 'category', 세부카테고리: 'sub', 세부: 'sub', 장점: 'pros', 단점: 'cons' };
+  const KEYS = { 이름: 'name', 제품명: 'name', 상품명: 'name', 제품: 'name', 판매처: 'shop', 구매처: 'shop', 파는곳: 'shop', 가격: 'price', 카테고리: 'category', 지역: 'region', 도시: 'region', 세부카테고리: 'sub', 세부: 'sub', 장점: 'pros', 단점: 'cons' };
   const LIST = { pros: true, cons: true };
   // 한 줄에 여러 개면 쉼표·슬래시 등으로 나눔. 줄머리 기호(-, •, ·)는 제거
   const items = (v) => listLines(String(v).split(/,(?!\d{3}(?!\d))|[，、;]|\s\/\s/).join('\n'));
@@ -678,6 +691,7 @@ async function pasteNew() {
   else $('#shops').append(row);
   if (d.pros) form.pros.value = d.pros.join('\n');
   if (d.cons) form.cons.value = d.cons.join('\n');
+  if (CHINA_APP && d.region) form.region.value = String(d.region).trim();
   if (d.sub && SUB_NAMES.includes(d.sub.trim())) { $('#subSelect').value = d.sub.trim(); state.subManual = true; } else autoSub();
   autoVerdict();
   checkDup();
@@ -823,6 +837,8 @@ function openForm(it = null) {
   form.sourceBy.value = it?.sourceBy ?? '';
   form.sourceUrl.value = it?.sourceUrl ?? '';
   form.memo.value = it?.memo ?? '';
+  form.region.value = it?.region ?? '';
+  fillRegionList();
   form.nameEn.value = it?.nameEn ?? '';
   form.nameZh.value = it?.nameZh ?? '';
   form.address.value = it?.address ?? '';
@@ -882,6 +898,7 @@ form.addEventListener('submit', async (e) => {
     sourceBy: form.sourceBy.value.trim(),
     sourceUrl: form.sourceUrl.value.trim(),
     memo: form.memo.value.trim(),
+    region: CHINA_APP ? form.region.value.trim().slice(0, 30) : '',
     nameEn: form.category.value === REST ? form.nameEn.value.trim() : '',
     nameZh: form.category.value === REST ? form.nameZh.value.trim() : '',
     address: form.category.value === REST ? form.address.value.trim() : '',

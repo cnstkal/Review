@@ -100,6 +100,12 @@
           <select id="subSelect" aria-label="세부 카테고리"></select>
         </label>
 
+        <label class="field" id="regionField" hidden>
+          <span>지역 <small>(선택 · 예: 충칭, 상하이)</small></span>
+          <input name="region" list="regionList" maxlength="30" autocomplete="off" placeholder="도시 이름만 (비워 두면 없음)" />
+          <datalist id="regionList"></datalist>
+        </label>
+
         <section class="rest" id="restFields" hidden>
           <p class="rest-title">식당 정보</p>
           <label class="field"><span>영문 이름</span><input name="nameEn" placeholder="Example Kitchen" /></label>

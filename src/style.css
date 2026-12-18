@@ -390,3 +390,6 @@ body.cn [data-v="mid"] { display: none; } /* 중국 앱은 추천·비추만 (�
 .ledger b .cny, .d-price .cny { font-size: 13px; font-weight: 600; color: var(--mute); margin-right: 6px; }
 .d-price .cny { margin: 0 0 0 8px; }
 body.cn .seg { grid-template-columns: 1fr 1fr; }
+.region-tag { display: inline-flex; align-items: center; gap: 2px; font-style: normal; font-weight: 700; color: var(--accent); }
+.region-tag::before { content: ""; display: inline-block; width: 1px; height: 10px; background: var(--line); margin: 0 6px 0 0; }
+.region-tag .ic { width: 13px; height: 13px; }
