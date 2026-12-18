@@ -70,6 +70,7 @@ const state = {
   verdict: 'all',
   category: 'all',
   sub: 'all',
+  own: 'all', // all | bought | notyet
   search: '',
   sort: 'new',
   editingId: null,
@@ -140,6 +141,7 @@ function normalizeItem(id, raw = {}) {
     hours: asArray(raw.hours).map(String).filter(Boolean),
     menus: asArray(raw.menus).map(String).filter(Boolean),
     china: !!raw.china,
+    bought: !!raw.bought,
   };
 }
 
@@ -216,6 +218,8 @@ function filtered() {
     if (state.china && !it.china) return false;
     if (state.verdict !== 'all' && it.verdict !== state.verdict) return false;
     if (state.category !== 'all' && it.category !== state.category) return false;
+    if (state.own === 'bought' && !it.bought) return false;
+    if (state.own === 'notyet' && it.bought) return false;
     if (state.category === BEAUTY && state.sub !== 'all' && it.sub !== state.sub) return false;
     if (!q) return true;
     const hay = [it.name, it.nameEn, it.nameZh, it.address, it.category, it.sub, it.memo, it.sourceBy, ...(it.pros || []), ...(it.cons || []), ...(it.menus || []),
@@ -278,7 +282,7 @@ function card(it) {
     <button class="card ${vi.cls}" data-id="${esc(it.id)}">
       <span class="thumb">${photo ? `<img src="${esc(thumb(photo, 300))}" alt="" loading="lazy" />` : icon('box')}</span>
       <span class="body">
-        <span class="meta"><b class="v">${vi.label}</b>${esc(it.category || '')}${it.sub ? ` · ${esc(it.sub)}` : ''}${it.china ? '<em class="cn-tag">중국구매</em>' : ''}</span>
+        <span class="meta"><b class="v">${vi.label}</b>${esc(it.category || '')}${it.sub ? ` · ${esc(it.sub)}` : ''}${it.china ? '<em class="cn-tag">중국구매</em>' : ''}${it.bought ? '<em class="bought-tag">구매함</em>' : ''}</span>
         <strong class="name">${esc(it.name)}</strong>
         ${point ? `<span class="point">${icon(it.verdict === 'not' ? 'minus' : 'check', 'ic sm')}<span>${esc(point)}</span></span>` : ''}
       </span>
@@ -308,8 +312,9 @@ function renderDetail(it) {
     </div>
     <div class="sheet-body detail ${vi.cls}">
       ${it.photos?.length ? `<div class="gallery">${it.photos.map((p) => `<a href="${esc(p)}" target="_blank" rel="noopener"><img src="${esc(thumb(p, 900))}" alt="" /></a>`).join('')}</div>` : ''}
-      <p class="d-meta"><b class="v">${icon(vi.icon, 'ic sm')}${vi.label}템</b>${esc(it.category || '')}${it.sub ? ` · ${esc(it.sub)}` : ''}${it.china ? '<em class="cn-tag">중국구매</em>' : ''}</p>
+      <p class="d-meta"><b class="v">${icon(vi.icon, 'ic sm')}${vi.label}템</b>${esc(it.category || '')}${it.sub ? ` · ${esc(it.sub)}` : ''}${it.china ? '<em class="cn-tag">중국구매</em>' : ''}${it.bought ? '<em class="bought-tag">구매함</em>' : ''}</p>
       <h3 class="d-name">${esc(it.name)}</h3>
+      <button type="button" class="bought-btn ${it.bought ? 'on' : ''}" data-bought aria-pressed="${it.bought}">${icon('check', 'ic sm')}${it.bought ? '구매함' : '구매 안 함 · 누르면 구매함 표시'}</button>
       ${low !== null ? `<p class="d-price"><b>${low.toLocaleString('ko-KR')}</b>원${shops.length > 1 ? '<i>최저가</i>' : ''}</p>` : ''}
 
       <div class="pc">
@@ -357,6 +362,13 @@ $('#detail').addEventListener('click', async (e) => {
   const it = state.items.find((i) => i.id === dlg.dataset.id);
   if (e.target.closest('[data-close]') || e.target === dlg) dlg.close();
   else if (e.target.closest('[data-edit]') && it) { dlg.close(); openForm(it); }
+  else if (e.target.closest('[data-bought]') && it) {
+    // 한 번 누르면 바로 저장 (화면은 먼저 바뀌고, 실패하면 되돌림)
+    const next = !it.bought;
+    it.bought = next; renderDetail(it); render();
+    updateDoc(doc(db, 'items', it.id), { bought: next, updatedAt: serverTimestamp() })
+      .catch((err) => { it.bought = !next; renderDetail(it); render(); firestoreError(err); });
+  }
   else if (e.target.closest('[data-delete]') && it) {
     if (!confirm(`'${it.name}'을(를) 삭제할까요?`)) return;
     try {
@@ -661,6 +673,7 @@ function openForm(it = null) {
   $('#dupBox').hidden = true;
   fillCategorySelect(it?.category ?? (state.category !== 'all' ? state.category : categories()[0]));
   form.itemName.value = it?.name ?? '';
+  form.bought.checked = !!it?.bought;
   state.subManual = !!it?.sub && !it.subAuto;
   if (state.subManual) $('#subSelect').value = it.sub; else autoSub();
   form.pros.value = (it?.pros || []).join('\n');
@@ -734,6 +747,7 @@ form.addEventListener('submit', async (e) => {
     hours: form.category.value === REST ? lines(form.hours.value) : [],
     priceRange: form.category.value === REST ? form.priceRange.value.trim() : '',
     menus: form.category.value === REST ? lines(form.menus.value) : [],
+    bought: form.bought.checked,
     china: state.editingId ? !!state.items.find((i) => i.id === state.editingId)?.china : state.china,
     updatedAt: serverTimestamp(),
   };
@@ -859,6 +873,7 @@ $('#catChips').addEventListener('click', (e) => {
 });
 
 $('#search').addEventListener('input', (e) => { state.search = e.target.value; render(); });
+$('#own').addEventListener('change', (e) => { state.own = e.target.value; render(); });
 $('#sort').addEventListener('change', (e) => { state.sort = e.target.value; render(); });
 $('#grid').addEventListener('click', (e) => {
   const c = e.target.closest('.card');
