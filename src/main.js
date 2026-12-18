@@ -366,6 +366,7 @@ $('#dupLoad').addEventListener('click', () => {
 
   form.pros.value = uniq([...cur.pros, ...pending.pros]).join('\n');
   form.cons.value = uniq([...cur.cons, ...pending.cons]).join('\n');
+  autoVerdict();
   form.memo.value = uniq([cur.memo, pending.memo]).join('\n');
   form.sourceBy.value = cur.sourceBy || pending.sourceBy;
   form.sourceUrl.value = cur.sourceUrl || pending.sourceUrl;
@@ -394,6 +395,14 @@ function fillCategorySelect(selected) {
 function setFormVerdict(v) {
   state.formVerdict = v;
   document.querySelectorAll('#verdictSeg button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
+}
+
+// 장점만 → 추천, 단점만 → 비추, 둘 다 → 애매 (둘 다 비면 그대로)
+function autoVerdict() {
+  const p = listLines(form.pros.value).length > 0;
+  const c = listLines(form.cons.value).length > 0;
+  const v = p && c ? 'mid' : p ? 'rec' : c ? 'not' : null;
+  if (v) setFormVerdict(v);
 }
 
 // 카테고리에 따라 입력칸 보이기/숨기기
@@ -490,6 +499,7 @@ async function pasteNew() {
   }
   if (d.pros) form.pros.value = d.pros.join('\n');
   if (d.cons) form.cons.value = d.cons.join('\n');
+  autoVerdict();
   checkDup();
   toast('채웠어요. 내용을 확인하고 저장하세요.');
 }
@@ -618,6 +628,7 @@ function openForm(it = null) {
 ['pros', 'cons'].forEach((n) => {
   const el = form[n];
   el.addEventListener('input', () => {
+    autoVerdict();
     if (!HAS_BULLET.test(el.value)) return;
     const pos = el.selectionStart ?? el.value.length;
     const removed = (el.value.slice(0, pos).match(BULLET_G) || []).length;
