@@ -416,3 +416,4 @@ body.cn .grid { display: block; }
 .wish-ph.empty { display: grid; place-items: center; border: 1.5px dashed var(--line); color: var(--mute); }
 .wish-ph.busy { animation: pulse 1s infinite alternate; }
 @keyframes pulse { to { opacity: .4; } }
+body.cn .grid > .wish-h:first-child { margin-top: 18px; }

@@ -290,20 +290,17 @@ function render() {
 
 function renderWish(all, list) {
   const done = all.filter((i) => i.bought).length;
-  const pct = all.length ? Math.round((done / all.length) * 100) : 0;
   $('#sub').textContent = all.length ? `${all.length}개 중 ${done}개 샀어요` : '여행 쇼핑 리스트';
   $('#count').textContent = '';
   if (!all.length) { $('#grid').innerHTML = ''; return; }
   const todo = list.filter((i) => !i.bought);
   const got = list.filter((i) => i.bought);
-  const total = todo.reduce((sum, i) => sum + (firstPrice(i) || 0), 0);
   const row = (it) => {
     const price = firstPrice(it);
     const where = (it.shops || []).map((x) => x.name).filter(Boolean)[0];
     const meta = [it.nameZh, it.sub || it.category, where].filter(Boolean).map(esc).join(' · ');
     const photo = it.photos?.[0];
     return `<li class="wish-row ${it.bought ? 'done' : ''}">
-      <button type="button" class="tick" data-tick="${esc(it.id)}" aria-pressed="${it.bought}" aria-label="${it.bought ? '안 산 걸로 되돌리기' : '샀어요'}">${icon('check')}</button>
       ${photo
         ? `<button type="button" class="wish-ph" data-open="${esc(it.id)}"><img src="${esc(thumb(photo, 160))}" alt="" loading="lazy" /></button>`
         : `<button type="button" class="wish-ph empty ${state.wishUp === it.id ? 'busy' : ''}" data-addphoto="${esc(it.id)}" aria-label="사진 넣기">${icon('camera')}</button>`}
@@ -314,12 +311,6 @@ function renderWish(all, list) {
     </li>`;
   };
   $('#grid').innerHTML = `
-    <section class="trip">
-      <p class="trip-label">${icon('plane', 'ic sm')}CHINA SHOPPING LIST</p>
-      <p class="trip-num"><b>${done}</b> / ${all.length}</p>
-      <div class="trip-bar" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>
-      <p class="trip-foot">${todo.length ? `남은 ${todo.length}개${total ? ` · 예상 ${total.toLocaleString('ko-KR')}원` : ''}` : '다 샀어요!'}</p>
-    </section>
     ${list.length ? '' : '<p class="nores">검색 결과가 없어요.</p>'}
     ${todo.length ? `<h3 class="wish-h">살 것 <small>${todo.length}</small></h3><ul class="wish">${todo.map(row).join('')}</ul>` : ''}
     ${got.length ? `<h3 class="wish-h">산 것 <small>${got.length}</small></h3><ul class="wish">${got.map(row).join('')}</ul>` : ''}`;
@@ -981,8 +972,6 @@ $('#sort').addEventListener('change', (e) => { state.sort = e.target.value; rend
 $('#grid').addEventListener('click', (e) => {
   const addPh = e.target.closest('[data-addphoto]');
   if (addPh) { if (!state.wishUp) { state.wishTarget = addPh.dataset.addphoto; $('#wishPhoto').click(); } return; }
-  const tick = e.target.closest('[data-tick]');
-  if (tick) { const it = state.items.find((i) => i.id === tick.dataset.tick); if (it) toggleBought(it); return; }
   const c = e.target.closest('.card, [data-open]');
   if (c) openDetail(c.dataset.id || c.dataset.open);
 });
