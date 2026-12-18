@@ -279,7 +279,7 @@ function card(it) {
   const vi = vInfo(it);
   const point = it.verdict === 'not' ? it.cons?.[0] : it.pros?.[0];
   return `
-    <button class="card ${vi.cls}" data-id="${esc(it.id)}">
+    <button class="card ${vi.cls}${it.bought ? ' bought' : ''}" data-id="${esc(it.id)}">
       <span class="thumb">${photo ? `<img src="${esc(thumb(photo, 300))}" alt="" loading="lazy" />` : icon('box')}</span>
       <span class="body">
         <span class="meta"><b class="v">${vi.label}</b>${esc(it.category || '')}${it.sub ? ` · ${esc(it.sub)}` : ''}${it.china ? '<em class="cn-tag">중국구매</em>' : ''}${it.bought ? '<em class="bought-tag">구매함</em>' : ''}</span>
@@ -314,7 +314,6 @@ function renderDetail(it) {
       ${it.photos?.length ? `<div class="gallery">${it.photos.map((p) => `<a href="${esc(p)}" target="_blank" rel="noopener"><img src="${esc(thumb(p, 900))}" alt="" /></a>`).join('')}</div>` : ''}
       <p class="d-meta"><b class="v">${icon(vi.icon, 'ic sm')}${vi.label}템</b>${esc(it.category || '')}${it.sub ? ` · ${esc(it.sub)}` : ''}${it.china ? '<em class="cn-tag">중국구매</em>' : ''}${it.bought ? '<em class="bought-tag">구매함</em>' : ''}</p>
       <h3 class="d-name">${esc(it.name)}</h3>
-      <button type="button" class="bought-btn ${it.bought ? 'on' : ''}" data-bought aria-pressed="${it.bought}">${icon('check', 'ic sm')}${it.bought ? '구매함' : '구매 안 함 · 누르면 구매함 표시'}</button>
       ${low !== null ? `<p class="d-price"><b>${low.toLocaleString('ko-KR')}</b>원${shops.length > 1 ? '<i>최저가</i>' : ''}</p>` : ''}
 
       <div class="pc">
@@ -345,6 +344,7 @@ function renderDetail(it) {
       ${it.sourceBy || src ? `<section class="blk"><h4>출처</h4><p>${esc(it.sourceBy || '')}${src ? ` <a href="${esc(src)}" target="_blank" rel="noopener">원본 보기${icon('ext', 'ic sm')}</a>` : ''}</p></section>` : ''}
       ${it.memo ? `<section class="blk"><h4>메모</h4><p class="memo">${esc(it.memo)}</p></section>` : ''}
 
+      <button type="button" class="bought-btn ${it.bought ? 'on' : ''}" data-bought aria-pressed="${it.bought}">${icon('check', 'ic sm')}${it.bought ? '구매함' : '구매했으면 눌러주세요'}</button>
       <button type="button" class="del" data-delete>이 템 삭제</button>
     </div>`;
 }
@@ -673,7 +673,6 @@ function openForm(it = null) {
   $('#dupBox').hidden = true;
   fillCategorySelect(it?.category ?? (state.category !== 'all' ? state.category : categories()[0]));
   form.itemName.value = it?.name ?? '';
-  form.bought.checked = !!it?.bought;
   state.subManual = !!it?.sub && !it.subAuto;
   if (state.subManual) $('#subSelect').value = it.sub; else autoSub();
   form.pros.value = (it?.pros || []).join('\n');
@@ -747,7 +746,7 @@ form.addEventListener('submit', async (e) => {
     hours: form.category.value === REST ? lines(form.hours.value) : [],
     priceRange: form.category.value === REST ? form.priceRange.value.trim() : '',
     menus: form.category.value === REST ? lines(form.menus.value) : [],
-    bought: form.bought.checked,
+    bought: state.editingId ? !!state.items.find((i) => i.id === state.editingId)?.bought : false,
     china: state.editingId ? !!state.items.find((i) => i.id === state.editingId)?.china : state.china,
     updatedAt: serverTimestamp(),
   };

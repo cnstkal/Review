@@ -356,12 +356,14 @@ dialog.sheet, #itemForm, .sheet-body { max-width: 100%; overflow-x: hidden; }
 .bought-tag { font-style: normal; font-weight: 800; color: #1a7f4b; }
 .bought-tag::before { content: ""; display: inline-block; width: 1px; height: 10px; background: var(--line); margin: 0 6px 0 0; vertical-align: -1px; }
 .bought-btn {
-  display: inline-flex; align-items: center; gap: 6px; margin: 2px 0 14px;
-  border: 1px solid var(--line); background: none; border-radius: 999px; padding: 7px 13px;
-  font-size: 14px; font-weight: 600; color: var(--mute);
+  display: flex; width: 100%; justify-content: center; align-items: center; gap: 6px; margin: 24px 0 4px;
+  border: 1px solid var(--line); background: none; border-radius: var(--r-sm); padding: 13px;
+  font-size: 15px; font-weight: 600; color: var(--mute);
 }
 .bought-btn .ic { opacity: .35; }
 .bought-btn.on { background: #1a7f4b; border-color: #1a7f4b; color: #fff; }
 .bought-btn.on .ic { opacity: 1; }
-.bought-check { display: flex; align-items: center; gap: 8px; margin: -4px 0 16px; font-size: 15px; font-weight: 600; }
-.bought-check input { width: 20px; height: 20px; accent-color: #1a7f4b; }
+
+/* 산 템은 흐리게 */
+.card.bought { opacity: .45; }
+.card.bought .bought-tag { opacity: 1; }
