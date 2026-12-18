@@ -13,6 +13,7 @@ const ICONS = {
   "up": "<path d=\"M7 10v12\"/><path d=\"M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z\"/>",
   "down": "<path d=\"M17 14V2\"/><path d=\"M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z\"/>",
   "plane": "<path d=\"M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z\"/>",
+  "camera": "<path d=\"M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z\"/><circle cx=\"12\" cy=\"13\" r=\"3\"/>",
   "box": "<path d=\"M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z\"/><path d=\"m3.3 7 8.7 5 8.7-5\"/><path d=\"M12 22V12\"/>",
   "sliders": "<path d=\"M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6\"/>",
   "x": "<path d=\"M18 6 6 18M6 6l12 12\"/>",
@@ -303,8 +304,10 @@ function renderWish(all, list) {
     const photo = it.photos?.[0];
     return `<li class="wish-row ${it.bought ? 'done' : ''}">
       <button type="button" class="tick" data-tick="${esc(it.id)}" aria-pressed="${it.bought}" aria-label="${it.bought ? '안 산 걸로 되돌리기' : '샀어요'}">${icon('check')}</button>
+      ${photo
+        ? `<button type="button" class="wish-ph" data-open="${esc(it.id)}"><img src="${esc(thumb(photo, 160))}" alt="" loading="lazy" /></button>`
+        : `<button type="button" class="wish-ph empty ${state.wishUp === it.id ? 'busy' : ''}" data-addphoto="${esc(it.id)}" aria-label="사진 넣기">${icon('camera')}</button>`}
       <button type="button" class="wish-main" data-open="${esc(it.id)}">
-        ${photo ? `<img src="${esc(thumb(photo, 120))}" alt="" loading="lazy" />` : ''}
         <span><strong>${esc(it.name)}</strong>${meta ? `<small>${meta}</small>` : ''}</span>
       </button>
       ${price !== null ? `<b class="wish-pr">${price.toLocaleString('ko-KR')}<small>원</small></b>` : ''}
@@ -712,6 +715,25 @@ async function uploadImage(file) {
   return data.secure_url;
 }
 
+// 위시리스트에서 사진 빈칸을 누르면 바로 사진을 골라 넣음
+$('#wishPhoto').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  const it = state.items.find((i) => i.id === state.wishTarget);
+  if (!file || !it) return;
+  state.wishUp = it.id; render();
+  try {
+    const url = await uploadImage(file);
+    await updateDoc(doc(db, 'items', it.id), { photos: [...(it.photos || []), url], updatedAt: serverTimestamp() });
+    toast('사진을 넣었어요.');
+  } catch (err) {
+    toast('사진을 못 올렸어요. 다시 해 주세요.');
+    console.warn(err);
+  } finally {
+    state.wishUp = null; render();
+  }
+});
+
 $('#photoInput').addEventListener('change', async (e) => {
   const files = [...e.target.files];
   e.target.value = '';
@@ -957,6 +979,8 @@ $('#search').addEventListener('input', (e) => { state.search = e.target.value; r
 $('#own').addEventListener('change', (e) => { state.own = e.target.value; render(); });
 $('#sort').addEventListener('change', (e) => { state.sort = e.target.value; render(); });
 $('#grid').addEventListener('click', (e) => {
+  const addPh = e.target.closest('[data-addphoto]');
+  if (addPh) { if (!state.wishUp) { state.wishTarget = addPh.dataset.addphoto; $('#wishPhoto').click(); } return; }
   const tick = e.target.closest('[data-tick]');
   if (tick) { const it = state.items.find((i) => i.id === tick.dataset.tick); if (it) toggleBought(it); return; }
   const c = e.target.closest('.card, [data-open]');
