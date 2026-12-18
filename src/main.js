@@ -51,6 +51,17 @@ const SUBCATS = [
 const SUB_NAMES = [...SUBCATS.map(([n]) => n), '기타'];
 const guessSub = (name) => (SUBCATS.find(([, re]) => re.test(String(name || ''))) || ['기타'])[0];
 const norm = (s) => String(s || '').toLowerCase().replace(/\s+/g, '');
+// 중복 확인용 제품 키: 괄호 안 내용, 용량·개수, '기획/리필/세트' 같은 말, 기호를 빼고 비교
+// 예) "캔메이크 블러셔 (그라데이션 치크 / 크림 치크)" = "캔메이크 블러셔" = "캔메이크 블러셔 6g 기획"
+const productKey = (s) => {
+  const k = String(s || '').toLowerCase()
+    .replace(/\([^)]*\)|\[[^\]]*\]|\{[^}]*\}|（[^）]*）|【[^】]*】|<[^>]*>/g, ' ')
+    .replace(/\d+(\.\d+)?\s*(ml|g|kg|l|oz|매입|매|개입|개|입|ea|pcs|p|종|호|정|캡슐|회분|set)(?![a-z])/g, ' ')
+    .replace(/\d+\s*\+\s*\d+/g, ' ')
+    .replace(/기획세트|기획|세트|리필|단품|본품|증정|한정판|한정|대용량|정품|리뉴얼|신제품|\bnew\b|\bmini\b/g, ' ')
+    .replace(/[^0-9a-z가-힣ㄱ-ㅎ]/g, '');
+  return k || norm(s);
+};
 // 추천·애매·비추 표시 정보
 const VERDICT = {
   rec: { cls: 'rec', icon: 'up', label: '추천' },
@@ -413,15 +424,16 @@ $('#catSelect').addEventListener('change', () => syncCategoryUI());
 
 // 같은 이름의 템이 이미 있으면 새로 만들지 않고 기존 템을 불러와 이어서 수정
 function findDup(name) {
-  const key = norm(name);
-  if (!key) return null;
-  return state.items.find((i) => i.id !== state.editingId && norm(i.name) === key) || null;
+  if (!norm(name)) return null;
+  const key = productKey(name);
+  // 같은 앱(추천템 노트 / 중국)에 있는 템끼리만 비교
+  return state.items.find((i) => i.id !== state.editingId && !!i.china === CHINA_APP && productKey(i.name) === key) || null;
 }
 function checkDup() {
   const d = state.editingId ? null : findDup(form.itemName.value);
   state.dupId = d?.id ?? null;
   $('#dupBox').hidden = !d;
-  if (d) $('#dupText').textContent = `같은 이름의 ${CHINA_APP ? '위시' : VERDICT[d.verdict]?.label || ''}템 "${d.name}"이(가) 이미 있어요.`;
+  if (d) $('#dupText').textContent = `같은 제품으로 보이는 ${CHINA_APP ? '위시' : VERDICT[d.verdict]?.label || ''}템 "${d.name}"이(가) 이미 있어요.`;
 }
 form.itemName.addEventListener('input', checkDup);
 // 지금 등록 화면에 입력·붙여넣은 내용을 읽어 둠
@@ -748,8 +760,8 @@ form.addEventListener('submit', async (e) => {
   if (!name) { toast('이름을 입력해 주세요.'); form.itemName.focus(); return; }
   if (name.length > 200) { toast('이름은 200자까지 쓸 수 있어요.'); form.itemName.focus(); return; }
   if (findDup(name)) {
-    if (state.editingId) { toast('다른 템과 이름이 같아요. 이름을 바꿔 주세요.'); return; }
-    checkDup(); toast('같은 이름의 템이 있어요. 불러와서 이어서 하세요.'); return;
+    if (state.editingId) { toast('같은 제품으로 보이는 템이 이미 있어요. 이름을 바꿔 주세요.'); return; }
+    checkDup(); toast('같은 제품이 이미 있어요. 불러와서 이어서 하세요.'); return;
   }
   if (state.formPhotos.some((p) => p.uploading)) { toast('사진 업로드가 끝날 때까지 기다려 주세요.'); return; }
 
