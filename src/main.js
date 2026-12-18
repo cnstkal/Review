@@ -33,6 +33,11 @@ const mapUrl = (addr) => `https://www.google.com/maps/search/?api=1&query=${enco
 const itemsCol = collection(db, 'items');
 const catDoc = doc(db, 'meta', 'categories');
 
+const store = {
+  get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* 저장 못 해도 동작 */ } },
+};
+
 const state = {
   items: [],
   savedCategories: null, // Firestore에 저장된 목록 (없으면 기본값 사용)
@@ -43,7 +48,7 @@ const state = {
   editingId: null,
   formVerdict: 'rec',
   formPhotos: [], // [{url}] 또는 [{uploading:true, id}]
-  china: localStorage.getItem('cnMode') === '1',
+  china: store.get('cnMode') === '1',
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -52,7 +57,64 @@ const won = (n) => (typeof n === 'number' && !Number.isNaN(n) ? n.toLocaleString
 const lines = (t) => String(t || '').split('\n').map((s) => s.trim()).filter(Boolean);
 const safeUrl = (u) => (/^https?:\/\//i.test(String(u || '').trim()) ? String(u).trim() : '');
 
+// 장단점의 글머리 기호(•, ●, ▪ 등)는 무조건 지움. 줄 중간의 •는 항목을 나누는 표시로 봄
+const BULLET_CHARS = '•‧∙◦▪▫●○■□⁃';
+const BULLET_G = new RegExp(`[${BULLET_CHARS}]`, 'g');
+const HAS_BULLET = new RegExp(`[${BULLET_CHARS}]`);
+const cleanItem = (s) => String(s ?? '')
+  .replace(BULLET_G, ' ')
+  .replace(/^\s*(?:[-*·–—]\s*|\d+[.)]\s+)/, '')
+  .replace(/\s{2,}/g, ' ')
+  .trim();
+const listLines = (t) => String(t ?? '').split(new RegExp(`\\n|[${BULLET_CHARS}]`)).map(cleanItem).filter(Boolean);
+const asArray = (v) => (Array.isArray(v) ? v : typeof v === 'string' && v ? v.split('\n') : []);
+
+// 가격 글에서 금액 하나만 읽음: "약 16,800원 (정가 20,000원)" → 16800, "1만 5천원" → 15000, "1만6800원" → 16800
+const MAX_PRICE = 999_999_999_999;
+function parsePrice(str) {
+  const s = String(str ?? '');
+  const man = s.match(/(\d+(?:\.\d+)?)\s*만(?:\s*(\d[\d,]*)(?!\s*천))?/);
+  const cheon = s.match(/(\d+)\s*천/);
+  let v;
+  if (man || cheon) {
+    v = (man ? parseFloat(man[1]) * 10000 : 0) + (cheon ? Number(cheon[1]) * 1000 : 0);
+    if (man?.[2] && !cheon) v += Number(man[2].replace(/,/g, ''));
+    v = Math.round(v);
+  } else {
+    const n = s.match(/\d[\d,]*/);
+    if (!n) return null;
+    v = Number(n[0].replace(/,/g, ''));
+  }
+  return Number.isFinite(v) && v > 0 && v <= MAX_PRICE ? v : null;
+}
+
+// Firestore 문서가 예상과 다른 모양이어도(옛 데이터, 직접 고친 데이터) 화면이 깨지지 않게 정리
+function normalizeItem(id, raw = {}) {
+  const shops = (Array.isArray(raw.shops) ? raw.shops : [])
+    .filter((s) => s && typeof s === 'object')
+    .map((s) => ({
+      name: String(s.name ?? '').trim(),
+      price: typeof s.price === 'number' && Number.isFinite(s.price) ? s.price : parsePrice(s.price),
+      url: String(s.url ?? '').trim(),
+    }));
+  return {
+    ...raw,
+    id,
+    name: String(raw.name ?? '').trim() || '(이름 없음)',
+    verdict: VERDICT[raw.verdict] ? raw.verdict : 'rec',
+    category: String(raw.category ?? ''),
+    pros: listLines(asArray(raw.pros).map(String).join('\n')),
+    cons: listLines(asArray(raw.cons).map(String).join('\n')),
+    shops,
+    photos: asArray(raw.photos).map(String).filter((u) => safeUrl(u)),
+    hours: asArray(raw.hours).map(String).filter(Boolean),
+    menus: asArray(raw.menus).map(String).filter(Boolean),
+    china: !!raw.china,
+  };
+}
+
 function thumb(url, size = 500) {
+  url = String(url || '');
   // Cloudinary 이미지면 자동 포맷/화질 + 정사각형 썸네일로 변환
   if (url.includes('res.cloudinary.com') && url.includes('/upload/')) {
     return url.replace('/upload/', `/upload/f_auto,q_auto,c_fill,w_${size},h_${size}/`);
@@ -97,7 +159,7 @@ function firestoreError(err) {
 /* ---------- 실시간 데이터 ---------- */
 
 onSnapshot(query(itemsCol, orderBy('createdAt', 'desc')), (snap) => {
-  state.items = snap.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) }));
+  state.items = snap.docs.map((d) => normalizeItem(d.id, d.data({ serverTimestamps: 'estimate' })));
   render();
   // 상세 화면이 열려 있으면 최신 내용으로 갱신
   const open = $('#detail');
@@ -268,11 +330,11 @@ $('#catSelect').addEventListener('change', () => syncCategoryUI());
 // 같은 이름의 템이 이미 있으면 새로 만들지 않고 기존 템을 불러와 이어서 수정
 function findDup(name) {
   const key = norm(name);
-  if (!key || state.editingId) return null;
-  return state.items.find((i) => norm(i.name) === key) || null;
+  if (!key) return null;
+  return state.items.find((i) => i.id !== state.editingId && norm(i.name) === key) || null;
 }
 function checkDup() {
-  const d = findDup(form.itemName.value);
+  const d = state.editingId ? null : findDup(form.itemName.value);
   state.dupId = d?.id ?? null;
   $('#dupBox').hidden = !d;
   if (d) $('#dupText').textContent = `같은 이름의 ${VERDICT[d.verdict]?.label || ''}템 "${d.name}"이(가) 이미 있어요.`;
@@ -281,15 +343,14 @@ form.itemName.addEventListener('input', checkDup);
 // 지금 등록 화면에 입력·붙여넣은 내용을 읽어 둠
 function collectForm() {
   return {
-    pros: lines(form.pros.value),
-    cons: lines(form.cons.value),
+    pros: listLines(form.pros.value),
+    cons: listLines(form.cons.value),
     memo: form.memo.value.trim(),
     sourceBy: form.sourceBy.value.trim(),
     sourceUrl: form.sourceUrl.value.trim(),
     photos: state.formPhotos.filter((p) => p.url).map((p) => p.url),
     shops: [...document.querySelectorAll('#shops .shop-row')].map((r) => {
-      const digits = r.querySelector('.s-price').value.replace(/[^\d]/g, '');
-      return { name: r.querySelector('.s-name').value.trim(), price: digits ? Number(digits) : null, url: r.querySelector('.s-url').value.trim() };
+      return { name: r.querySelector('.s-name').value.trim(), price: parsePrice(r.querySelector('.s-price').value), url: r.querySelector('.s-url').value.trim() };
     }).filter((s) => s.name || s.price !== null || s.url),
   };
 }
@@ -359,12 +420,12 @@ function parseClip(text) {
   const KEYS = { 이름: 'name', 제품명: 'name', 상품명: 'name', 제품: 'name', 판매처: 'shop', 구매처: 'shop', 파는곳: 'shop', 가격: 'price', 카테고리: 'category', 장점: 'pros', 단점: 'cons' };
   const LIST = { pros: true, cons: true };
   // 한 줄에 여러 개면 쉼표·슬래시 등으로 나눔. 줄머리 기호(-, •, ·)는 제거
-  const items = (v) => v.replace(/^[-•·*]\s*/, '').split(/[,，、/;]/).map((s) => s.trim()).filter(Boolean);
+  const items = (v) => listLines(String(v).split(/,(?!\d{3}(?!\d))|[，、;]|\s\/\s/).join('\n'));
   // "판매처: 올리브영 가격: 16,800원 카테고리: 화장품"처럼 한 줄에 여러 항목이 있어도 나눔
   const keyRe = new RegExp(`(?:^|\\s)(${Object.keys(KEYS).sort((a, b) => b.length - a.length).join('|')})\\s*[:：]`, 'g');
   const out = {};
   let cur = null;
-  for (const raw of String(text).split(/\r?\n/)) {
+  for (const raw of String(text).split(new RegExp(`\\r?\\n|[${BULLET_CHARS}]`))) {
     // 마크다운 기호(**, #, `), 줄머리 기호(-, •, 1.), "[복사]" 같은 글자는 지우고 읽음
     const line = raw
       .replace(/\[복사\]|\[Copy\]/gi, '')
@@ -412,14 +473,14 @@ async function pasteNew() {
   } catch {
     text = prompt('복사한 양식을 붙여넣으세요') || '';
   }
+  if (!text.trim()) { toast('클립보드가 비어 있어요. 양식을 먼저 복사하세요.'); return; }
   const d = parseClip(text);
   if (!d.name) { toast('이름 줄을 찾지 못했어요. 양식을 확인하세요.'); return; }
 
   // 등록 화면 안에서 기본 정보만 채움 (장단점·메모 등 이미 쓴 내용은 그대로 둠)
   form.itemName.value = d.name;
   if (d.category) fillCategorySelect(d.category);
-  const digits = (d.price || '').replace(/[^\d]/g, '');
-  const price = digits ? Number(digits) : null;
+  const price = parsePrice(d.price);
   const first = document.querySelector('#shops .shop-row');
   if (first && !first.querySelector('.s-name').value.trim() && !first.querySelector('.s-price').value.trim()) {
     first.querySelector('.s-name').value = d.shop || '';
@@ -451,7 +512,7 @@ $('#shops').addEventListener('click', (e) => {
 $('#shops').addEventListener('input', (e) => {
   // 가격 입력 시 숫자만 남기고 천 단위 쉼표
   if (!e.target.classList.contains('s-price')) return;
-  const digits = e.target.value.replace(/[^\d]/g, '');
+  const digits = e.target.value.replace(/[^\d]/g, '').slice(0, 12);
   e.target.value = digits ? Number(digits).toLocaleString('ko-KR') : '';
 });
 $('#addShop').addEventListener('click', () => {
@@ -518,7 +579,8 @@ $('#photoInput').addEventListener('change', async (e) => {
     } catch (err) {
       console.error(err);
       toast('사진 업로드 실패: ' + err.message);
-      state.formPhotos.splice(state.formPhotos.indexOf(slot), 1);
+      const idx = state.formPhotos.indexOf(slot);
+      if (idx >= 0) state.formPhotos.splice(idx, 1);
     }
     renderFormPhotos();
   }));
@@ -553,33 +615,44 @@ function openForm(it = null) {
   $('#formDlg .sheet-body').scrollTop = 0;
 }
 
+['pros', 'cons'].forEach((n) => {
+  const el = form[n];
+  el.addEventListener('input', () => {
+    if (!HAS_BULLET.test(el.value)) return;
+    const pos = el.selectionStart ?? el.value.length;
+    const removed = (el.value.slice(0, pos).match(BULLET_G) || []).length;
+    el.value = el.value.replace(BULLET_G, '');
+    el.setSelectionRange(pos - removed, pos - removed);
+  });
+  el.addEventListener('blur', () => { el.value = listLines(el.value).join('\n'); });
+});
+
 $('#verdictSeg').addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (b) setFormVerdict(b.dataset.v);
 });
 
+let saving = false;
 form.addEventListener('submit', async (e) => {
   e.preventDefault();
+  if (saving) return;
   const name = form.itemName.value.trim();
   if (!name) { toast('이름을 입력해 주세요.'); form.itemName.focus(); return; }
-  if (findDup(name)) { checkDup(); toast('같은 이름의 템이 있어요. 불러와서 이어서 하세요.'); return; }
+  if (name.length > 200) { toast('이름은 200자까지 쓸 수 있어요.'); form.itemName.focus(); return; }
+  if (findDup(name)) {
+    if (state.editingId) { toast('다른 템과 이름이 같아요. 이름을 바꿔 주세요.'); return; }
+    checkDup(); toast('같은 이름의 템이 있어요. 불러와서 이어서 하세요.'); return;
+  }
   if (state.formPhotos.some((p) => p.uploading)) { toast('사진 업로드가 끝날 때까지 기다려 주세요.'); return; }
 
-  const shops = [...document.querySelectorAll('#shops .shop-row')].map((r) => {
-    const digits = r.querySelector('.s-price').value.replace(/[^\d]/g, '');
-    return {
-      name: r.querySelector('.s-name').value.trim(),
-      price: digits ? Number(digits) : null,
-      url: r.querySelector('.s-url').value.trim(),
-    };
-  }).filter((s) => s.name || s.price !== null || s.url);
+  const shops = collectForm().shops;
 
   const data = {
     name,
     verdict: state.formVerdict,
     category: form.category.value || '기타',
-    pros: lines(form.pros.value),
-    cons: lines(form.cons.value),
+    pros: listLines(form.pros.value),
+    cons: listLines(form.cons.value),
     shops,
     photos: state.formPhotos.filter((p) => p.url).map((p) => p.url),
     sourceBy: form.sourceBy.value.trim(),
@@ -596,19 +669,25 @@ form.addEventListener('submit', async (e) => {
   };
 
   const btn = $('#saveBtn');
+  saving = true;
   btn.disabled = true;
+  const editing = !!state.editingId;
+  const write = editing
+    ? updateDoc(doc(db, 'items', state.editingId), data)
+    : addDoc(itemsCol, { ...data, createdAt: serverTimestamp() });
   try {
-    if (state.editingId) {
-      await updateDoc(doc(db, 'items', state.editingId), data);
-      toast('수정했어요.');
-    } else {
-      await addDoc(itemsCol, { ...data, createdAt: serverTimestamp() });
-      toast('등록했어요.');
-    }
+    // 인터넷이 느리거나 끊겨도 버튼이 멈추지 않게 8초까지만 기다림 (기기에는 바로 저장되고, 연결되면 서버로 올라감)
+    const result = await Promise.race([
+      write.then(() => 'ok'),
+      new Promise((r) => setTimeout(() => r('slow'), 8000)),
+    ]);
     $('#formDlg').close();
+    if (result === 'ok') toast(editing ? '수정했어요.' : '등록했어요.');
+    else { toast('인터넷이 느려요. 연결되면 자동으로 저장돼요.'); write.catch(firestoreError); }
   } catch (err) {
     firestoreError(err);
   } finally {
+    saving = false;
     btn.disabled = false;
   }
 });
@@ -619,6 +698,10 @@ $('#formDlg').addEventListener('click', (e) => {
     if (dirty && !confirm('작성 중인 내용이 사라져요. 닫을까요?')) return;
     $('#formDlg').close();
   }
+});
+$('#formDlg').addEventListener('cancel', (e) => {
+  const dirty = form.itemName.value.trim() && !state.editingId;
+  if (dirty && !confirm('작성 중인 내용이 사라져요. 닫을까요?')) e.preventDefault();
 });
 $('#newCatBtn').addEventListener('click', () => openCatManager());
 
@@ -675,7 +758,7 @@ function applyChina() {
   const b = $('#cnBtn');
   b.setAttribute('aria-pressed', String(state.china));
   b.classList.toggle('on', state.china);
-  localStorage.setItem('cnMode', state.china ? '1' : '0');
+  store.set('cnMode', state.china ? '1' : '0');
   render();
 }
 $('#cnBtn').addEventListener('click', () => { state.china = !state.china; applyChina(); });
