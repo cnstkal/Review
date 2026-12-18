@@ -32,10 +32,10 @@ const SUBCATS = [
   ['헤어', /헤어\s?마스카라/],
   ['베이스', /컨실/],
   ['토너·패드', /에센스\s?패드|토너\s?패드/],
-  ['도구', /브러시|브러쉬|퍼프|뷰러|스펀지|기름종이|속눈썹|샤프너$|brush|puff/i],
+  ['도구', /브러시|브러쉬|퍼프|뷰러|스펀지|기름종이|속눈썹|brush|puff/i],
   ['선케어', /선크림|선스틱|선쿠션|선세럼|선젤|선밀크|선로션|선블록|선케어|썬|자외선|spf|sun/i],
   ['클렌징', /클렌징|클렌저|폼클|리무버|필링|스크럽|cleans/i],
-  ['립', /립|틴트|글로스|루즈|무스\s?벨벳|머드\s?팟|lip|tint/i],
+  ['립', /립|틴트|글로스|글레이즈|포션|루즈|무스\s?벨벳|머드\s?팟|lip|tint/i],
   ['아이섀도우', /섀도|쉐도|새도|팔레트|글리터|아이즈|아이\s?디자이너|크레용|shadow|palette|glitter/i],
   ['아이라이너·애교살', /라이너|펜슬|애교|liner|pencil/i],
   ['마스카라', /마스카라|mascara/i],
@@ -79,8 +79,21 @@ const productKey = (s) => {
     .replace(/\d+\s*\+\s*\d+/g, ' ')
     .replace(/#\s*[0-9a-z]+/g, ' ') // 색상 번호 (#25)
     .replace(/기획세트|기획|세트|리필|단품|본품|증정|한정판|한정|대용량|정품|리뉴얼|신제품|\bnew\b|\bmini\b/g, ' ')
-    .replace(/[^0-9a-z가-힣ㄱ-ㅎ]/g, '');
+    .replace(/[^0-9a-z가-힣ㄱ-ㅎ%]/g, '');
   return k || norm(s);
+};
+// 제품 종류 단어(블러쉬·틴트·펜슬·크림…)까지만 본 '핵심 이름'. 뒤에 붙은 색상·옵션 이름은 무시
+// 예) "어뮤즈 듀 세럼 리퀴드 블러쉬 S01 마멀레이드" → "어뮤즈듀세럼리퀴드블러쉬"
+// 단, 뒤에 %가 있으면(레티놀 0.5% / 1%) 다른 제품이라 자르지 않음
+const coreKey = (s) => {
+  const full = productKey(s);
+  const toks = String(s || '').replace(/\([^)]*\)|\[[^\]]*\]|【[^】]*】/g, ' ').split(/\s+/).filter(Boolean);
+  let last = -1;
+  toks.forEach((t, i) => { if (SUBCATS.some(([, re]) => re.test(t))) last = i; });
+  if (last < 2) return full; // 브랜드 + 이름 + 종류 정도는 있어야 함 (너무 짧으면 다른 제품까지 묶임)
+  if (toks.slice(last + 1).join(' ').includes('%')) return full;
+  const core = productKey(toks.slice(0, last + 1).join(' '));
+  return core.length >= 6 ? core : full;
 };
 // 추천·애매·비추 표시 정보
 const VERDICT = {
@@ -446,8 +459,10 @@ $('#catSelect').addEventListener('change', () => syncCategoryUI());
 function findDup(name) {
   if (!norm(name)) return null;
   const key = productKey(name);
+  const core = coreKey(name);
   // 같은 앱(추천템 노트 / 중국)에 있는 템끼리만 비교
-  return state.items.find((i) => i.id !== state.editingId && !!i.china === CHINA_APP && productKey(i.name) === key) || null;
+  const same = (i) => productKey(i.name) === key || coreKey(i.name) === core;
+  return state.items.find((i) => i.id !== state.editingId && !!i.china === CHINA_APP && same(i)) || null;
 }
 function checkDup() {
   const d = state.editingId ? null : findDup(form.itemName.value);
