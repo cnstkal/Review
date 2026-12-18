@@ -113,7 +113,7 @@ const store = {
 const state = {
   items: [],
   savedCategories: null, // Firestore에 저장된 목록 (없으면 기본값 사용)
-  verdict: 'all',
+  verdict: CHINA_APP ? 'rec' : 'all', // 중국 앱은 처음에 추천템만
   category: 'all',
   sub: 'all',
   own: 'all', // all | bought | notyet
@@ -361,14 +361,14 @@ function card(it) {
   const shopN = (it.shops || []).length;
   const cny = (it.shops || []).find((x) => typeof x.price === 'number')?.cny;
   const vi = vInfo(it);
-  const point = it.verdict === 'not' && !CHINA_APP ? it.cons?.[0] : it.pros?.[0];
+  const point = it.verdict === 'not' ? it.cons?.[0] : it.pros?.[0];
   return `
     <button class="card ${vi.cls}${it.bought ? ' bought' : ''}" data-id="${esc(it.id)}">
       <span class="thumb">${photo ? `<img src="${esc(thumb(photo, 300))}" alt="" loading="lazy" />` : icon('box')}</span>
       <span class="body">
         <span class="meta"><b class="v">${vi.label}</b>${esc(it.category || '')}${it.sub ? ` · ${esc(it.sub)}` : ''}${it.china && !CHINA_APP ? '<em class="cn-tag">중국구매</em>' : ''}${it.bought ? '<em class="bought-tag">구매함</em>' : ''}</span>
         <strong class="name">${esc(it.name)}</strong>
-        ${point ? `<span class="point">${icon(it.verdict === 'not' && !CHINA_APP ? 'minus' : 'check', 'ic sm')}<span>${esc(point)}</span></span>` : ''}
+        ${point ? `<span class="point">${icon(it.verdict === 'not' ? 'minus' : 'check', 'ic sm')}<span>${esc(point)}</span></span>` : ''}
       </span>
       <span class="pr">${price !== null
         ? `<b>${price.toLocaleString('ko-KR')}<small>원</small></b>${cny != null ? `<i>${fmtCny(cny)}</i>` : ''}${shopN > 1 ? `<i>${shopN}곳</i>` : ''}`
@@ -491,7 +491,7 @@ function checkDup() {
   const d = state.editingId ? null : findDup(form.itemName.value);
   state.dupId = d?.id ?? null;
   $('#dupBox').hidden = !d;
-  if (d) $('#dupText').textContent = `같은 제품으로 보이는 ${CHINA_APP ? '위시' : VERDICT[d.verdict]?.label || ''}템 "${d.name}"이(가) 이미 있어요.`;
+  if (d) $('#dupText').textContent = `같은 제품으로 보이는 ${VERDICT[d.verdict]?.label || ''}템 "${d.name}"이(가) 이미 있어요.`;
 }
 form.itemName.addEventListener('input', checkDup);
 // 지금 등록 화면에 입력·붙여넣은 내용을 읽어 둠
@@ -559,7 +559,13 @@ function setFormVerdict(v) {
 
 // 장점만 → 추천, 단점만 → 비추, 둘 다 → 애매 (둘 다 비면 그대로)
 function autoVerdict() {
-  if (CHINA_APP) return; // 중국 위시리스트는 추천/애매/비추 없음
+  if (CHINA_APP) {
+    // 중국 앱: 애매 없음. 단점만 있으면 비추, 장점이 있으면 추천
+    const p = listLines(form.pros.value).length > 0;
+    const c = listLines(form.cons.value).length > 0;
+    if (p) setFormVerdict('rec'); else if (c) setFormVerdict('not');
+    return;
+  }
   const p = listLines(form.pros.value).length > 0;
   const c = listLines(form.cons.value).length > 0;
   const v = p && c ? 'mid' : p ? 'rec' : c ? 'not' : null;
@@ -804,7 +810,8 @@ function openForm(it = null) {
   state.editingId = it?.id ?? null;
   form.reset();
   $('#formTitle').textContent = it ? '템 수정' : '템 등록';
-  setFormVerdict(CHINA_APP ? (it?.verdict || 'rec') : it ? it.verdict : (VERDICT[state.verdict] ? state.verdict : 'rec'));
+  const startV = it ? it.verdict : (VERDICT[state.verdict] ? state.verdict : 'rec');
+  setFormVerdict(CHINA_APP && startV === 'mid' ? 'rec' : startV);
   state.dupId = null;
   $('#dupBox').hidden = true;
   fillCategorySelect(it?.category ?? (state.category !== 'all' ? state.category : categories()[0]));
@@ -980,6 +987,7 @@ function applyApp() {
   if (OTHER_APP && link) { link.href = OTHER_APP.url; link.textContent = OTHER_APP.label; } else link?.remove();
   if (CHINA_APP) {
     document.querySelector('meta[name=theme-color]').content = '#c8102e';
+    document.querySelectorAll('#verdictTabs button').forEach((x) => x.classList.toggle('on', x.dataset.v === state.verdict));
     $('#emptyTitle').textContent = '아직 모은 위시템이 없어요';
     $('#emptySub').textContent = '중국에서 사고 싶은 템을 모아 보세요.';
   }

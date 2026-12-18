@@ -376,9 +376,8 @@ dialog.sheet, #itemForm, .sheet-body { max-width: 100%; overflow-x: hidden; }
 .low-box b { color: var(--accent); }
 .low-box .link { font-size: 13px; }
 
-/* 중국 위시리스트 앱: 추천/애매/비추 없음 */
-body.cn #verdictTabs, body.cn #verdictSeg, body.cn .card .v, body.cn .d-meta .v { display: none; }
-body.cn .filters .cats:first-of-type { padding-top: 14px; }
+/* 중국 앱 */
+body.cn [data-v="mid"] { display: none; } /* 중국 앱은 추천·비추만 (애매 없음) */
 
 /* 중국 앱: 위안 ↔ 원 */
 .shop-row.cn { grid-template-columns: 1fr 86px 70px 34px; }
@@ -390,3 +389,4 @@ body.cn .filters .cats:first-of-type { padding-top: 14px; }
 .rate-note { margin: -2px 0 10px; font-size: 13px; color: var(--mute); }
 .ledger b .cny, .d-price .cny { font-size: 13px; font-weight: 600; color: var(--mute); margin-right: 6px; }
 .d-price .cny { margin: 0 0 0 8px; }
+body.cn .seg { grid-template-columns: 1fr 1fr; }
