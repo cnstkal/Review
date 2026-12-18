@@ -1,7 +1,7 @@
 import 'pretendard/dist/web/static/pretendard.css';
 import './style.css';
 import { db, CLOUDINARY_CLOUD, CLOUDINARY_PRESET } from './firebase.js';
-import { CHINA_APP, APP_TITLE, OTHER_APP } from './app.js';
+import { CHINA_APP, APP_TITLE, OTHER_APP, DEFAULT_CATEGORIES, QUICK_SHOPS, CNY_RATE } from './app.js';
 import {
   collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot,
   query, orderBy, serverTimestamp, setDoc,
@@ -22,7 +22,6 @@ const ICONS = {
 };
 const icon = (name, cls = 'ic') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
 
-const DEFAULT_CATEGORIES = ['화장품', '식당', '패션', '생활용품', '전자기기', '기타'];
 const REST = '식당';
 const BEAUTY = '화장품';
 
@@ -147,10 +146,8 @@ const asArray = (v) => (Array.isArray(v) ? v : typeof v === 'string' && v ? v.sp
 // 가격 글에서 금액 하나만 읽음: "약 16,800원 (정가 20,000원)" → 16800, "1만 5천원" → 15000, "1만6800원" → 16800
 const MAX_PRICE = 999_999_999_999;
 /* ---------- 위안 → 원 (중국 앱) ---------- */
-// 오늘 환율을 인터넷에서 받아 12시간 동안 기억. 못 받으면 마지막으로 받은 값, 그것도 없으면 기본값
-const FALLBACK_RATE = 195;
-const rateSaved = (() => { try { return JSON.parse(store.get('cnyRate') || 'null'); } catch { return null; } })();
-const fx = { rate: rateSaved?.v || FALLBACK_RATE, at: rateSaved?.t || 0, live: !!rateSaved };
+// 환율은 src/app.js의 CNY_RATE로 고정 (바꾸려면 그 숫자만 고치면 돼요)
+const fx = { rate: CNY_RATE?.rate || 200, date: CNY_RATE?.date || '' };
 const toKrw = (cny) => Math.round(cny * fx.rate);
 const isYuan = (t) => /위안|元|¥|￥|rmb|cny|块/i.test(String(t || ''));
 const fmtCny = (n) => '¥' + (Math.round(n * 100) / 100).toLocaleString('ko-KR');
@@ -160,26 +157,11 @@ function parseCny(str) {
   const v = Math.round(parseFloat(m[0].replace(/,/g, '')) * 100) / 100;
   return Number.isFinite(v) && v > 0 && v < 1e9 ? v : null;
 }
-async function loadRate() {
-  if (!CHINA_APP || Date.now() - fx.at < 12 * 3600e3) return;
-  try {
-    const res = await fetch('https://open.er-api.com/v6/latest/CNY');
-    const v = (await res.json())?.rates?.KRW;
-    if (!(v > 50 && v < 1000)) return;
-    Object.assign(fx, { rate: v, at: Date.now(), live: true });
-    store.set('cnyRate', JSON.stringify({ v, t: fx.at }));
-    // 위안으로 적은 가격을 새 환율로 다시 계산
-    state.items.forEach((it) => it.shops.forEach((x) => { if (x.cny != null) x.price = toKrw(x.cny); }));
-    render();
-    document.querySelectorAll('#shops .shop-row').forEach(updateKrwHint);
-    showRate();
-  } catch { /* 환율을 못 받아도 마지막 값으로 계속 동작 */ }
-}
 function showRate() {
   const el = $('#rateNote');
   if (!el) return;
   el.hidden = !CHINA_APP;
-  el.textContent = `1위안 = ${fx.rate.toFixed(1)}원으로 계산해요${fx.live ? '' : ' (예상 환율)'}`;
+  el.textContent = `1위안 = ${fx.rate.toFixed(1)}원으로 계산해요${fx.date ? ` (${fx.date} 환율 고정)` : ''}`;
 }
 
 function parsePrice(str) {
@@ -241,7 +223,8 @@ function thumb(url, size = 500) {
 
 function categories() {
   const base = state.savedCategories ?? DEFAULT_CATEGORIES;
-  const used = state.items.map((i) => i.category).filter(Boolean);
+  // 이 앱에 있는 템이 쓰는 카테고리만 (다른 앱 템의 카테고리는 안 섞음)
+  const used = state.items.filter((i) => !!i.china === CHINA_APP).map((i) => i.category).filter(Boolean);
   return [...new Set([...base, ...used])];
 }
 
@@ -587,7 +570,7 @@ function autoVerdict() {
 function syncCategoryUI() {
   const c = $('#catSelect').value;
   $('#restFields').hidden = c !== REST;
-  $('#quickShops').hidden = c !== BEAUTY;
+  $('#quickShops').hidden = c !== BEAUTY || !QUICK_SHOPS.length;
   $('#subField').hidden = c !== BEAUTY;
   autoSub();
 }
@@ -602,6 +585,7 @@ $('#subSelect').addEventListener('change', () => { state.subManual = true; });
 form.itemName.addEventListener('input', autoSub);
 
 // 화장품일 때 올리브영·다이소를 누르면 파는 곳에 바로 추가
+$('#quickShops').insertAdjacentHTML('beforeend', QUICK_SHOPS.map((n) => `<button type="button" class="chip" data-shop="${esc(n)}">${esc(n)}</button>`).join(''));
 $('#quickShops').addEventListener('click', (e) => {
   const b = e.target.closest('.chip');
   if (!b) return;
@@ -1037,4 +1021,3 @@ $('#grid').addEventListener('click', (e) => {
 applyApp();
 render();
 showRate();
-loadRate();
