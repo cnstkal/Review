@@ -209,15 +209,12 @@ function parsePrice(str) {
   return Number.isFinite(v) && v > 0 && v <= MAX_PRICE ? v : null;
 }
 
-// 파는 곳 이름에서 '매장'은 무조건 뺌 (예: '허마 매장' → '허마')
-const noStore = (v) => { const t = String(v ?? '').replace(/\s*(일부\s*)?매장/g, ' ').replace(/\s+/g, ' ').trim(); return t || String(v ?? '').trim(); };
-
 // Firestore 문서가 예상과 다른 모양이어도(옛 데이터, 직접 고친 데이터) 화면이 깨지지 않게 정리
 function normalizeItem(id, raw = {}) {
   const shops = (Array.isArray(raw.shops) ? raw.shops : [])
     .filter((s) => s && typeof s === 'object')
     .map((s) => ({
-      name: noStore(s.name),
+      name: String(s.name ?? '').trim(),
       price: typeof s.price === 'number' && Number.isFinite(s.price) ? s.price : parsePrice(s.price),
       cny: typeof s.cny === 'number' && s.cny > 0 ? s.cny : null, // 위안으로 적은 가격
       url: String(s.url ?? '').trim(),
@@ -537,7 +534,7 @@ function collectForm() {
     sourceUrl: form.sourceUrl.value.trim(),
     photos: state.formPhotos.filter((p) => p.url).map((p) => p.url),
     shops: [...document.querySelectorAll('#shops .shop-row')].map((r) => {
-      const name = noStore(r.querySelector('.s-name').value);
+      const name = r.querySelector('.s-name').value.trim();
       const url = r.querySelector('.s-url').value.trim();
       const raw = r.querySelector('.s-price').value;
       if (!CHINA_APP) return { name, price: parsePrice(raw), url };
@@ -741,7 +738,7 @@ function shopRow(s = {}) {
   // 중국 앱은 기본이 위안. 원으로 적어 둔 가격만 원으로 보여 줌
   const yuan = CHINA_APP && (s.cny != null || s.price == null);
   row.innerHTML = `
-    <input class="s-name" placeholder="파는 곳 (예: 올리브영)" value="${esc(noStore(s.name))}" />
+    <input class="s-name" placeholder="파는 곳 (예: 올리브영)" value="${esc(s.name || '')}" />
     <input class="s-price" inputmode="${yuan ? 'decimal' : 'numeric'}" placeholder="가격" value="${yuan ? (s.cny ?? '') : typeof s.price === 'number' ? s.price.toLocaleString('ko-KR') : ''}" />
     ${CHINA_APP ? `<select class="s-cur" aria-label="화폐"><option value="cny" ${yuan ? 'selected' : ''}>위안</option><option value="krw" ${yuan ? '' : 'selected'}>원</option></select>` : ''}
     <input class="s-url" type="url" placeholder="구매 링크 (선택)" value="${esc(s.url || '')}" />
