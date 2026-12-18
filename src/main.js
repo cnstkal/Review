@@ -12,6 +12,7 @@ const ICONS = {
   "plus": "<path d=\"M12 5v14M5 12h14\"/>",
   "up": "<path d=\"M7 10v12\"/><path d=\"M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z\"/>",
   "down": "<path d=\"M17 14V2\"/><path d=\"M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z\"/>",
+  "plane": "<path d=\"M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z\"/>",
   "box": "<path d=\"M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z\"/><path d=\"m3.3 7 8.7 5 8.7-5\"/><path d=\"M12 22V12\"/>",
   "sliders": "<path d=\"M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6\"/>",
   "x": "<path d=\"M18 6 6 18M6 6l12 12\"/>",
@@ -76,7 +77,7 @@ const state = {
   editingId: null,
   formVerdict: 'rec',
   formPhotos: [], // [{url}] 또는 [{uploading:true, id}]
-  china: store.get('cnMode') === '1',
+  china: location.hash === '#china', // 중국 위시리스트는 따로 된 페이지 (#china)
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -218,10 +219,13 @@ function saveCategories(list) {
 
 /* ---------- 목록 화면 ---------- */
 
+const wishHay = (it) => [it.name, it.nameZh, it.nameEn, it.category, it.sub, it.memo, ...(it.shops || []).map((s) => s.name)].join(' ').toLowerCase();
+
 function filtered() {
   const q = state.search.trim().toLowerCase();
   let list = state.items.filter((it) => {
-    if (state.china && !it.china) return false;
+    if (!!it.china !== state.china) return false;
+    if (state.china) return !q || wishHay(it).includes(q); // 위시리스트는 검색만
     if (state.verdict !== 'all' && it.verdict !== state.verdict) return false;
     if (state.category !== 'all' && it.category !== state.category) return false;
     if (state.own === 'bought' && !it.bought) return false;
@@ -249,7 +253,7 @@ function render() {
   // 카테고리 칩
   const cats = categories();
   if (state.category !== 'all' && !cats.includes(state.category)) state.category = 'all';
-  const scoped = state.items.filter((i) => !state.china || i.china);
+  const scoped = state.items.filter((i) => !!i.china === state.china);
   const countIn = (c) => scoped.filter((i) => i.category === c && (state.verdict === 'all' || i.verdict === state.verdict)).length;
   $('#catChips').innerHTML =
     `<button data-c="all" class="${state.category === 'all' ? 'on' : ''}">전체</button>` +
@@ -271,11 +275,60 @@ function render() {
   }
 
   const list = filtered();
-  $('#count').textContent = state.items.length ? `${list.length}개` : '';
-  $('#sub').textContent = state.china ? `중국에서 살 수 있는 템 ${scoped.length}개` : `저장한 템 ${state.items.length}개`;
-  $('#empty').hidden = state.items.length > 0;
-  $('#grid').innerHTML = list.length || !state.items.length ? list.map(card).join('')
+  $('#empty').hidden = scoped.length > 0;
+  $('#emptyTitle').textContent = state.china ? '중국에서 살 템을 담아 보세요' : '아직 저장한 템이 없어요';
+  $('#emptySub').textContent = state.china ? '여행 가서 꼭 사 올 템을 모아 두는 리스트예요.' : '릴스에서 본 추천템이나 비추템을 등록해 보세요.';
+  if (state.china) { renderWish(scoped, list); return; }
+  $('#count').textContent = scoped.length ? `${list.length}개` : '';
+  $('#sub').textContent = `저장한 템 ${scoped.length}개`;
+  $('#grid').innerHTML = list.length || !scoped.length ? list.map(card).join('')
     : '<p class="nores">조건에 맞는 템이 없어요.</p>';
+}
+
+/* ---------- 중국 쇼핑 위시리스트 ---------- */
+
+function renderWish(all, list) {
+  const done = all.filter((i) => i.bought).length;
+  const pct = all.length ? Math.round((done / all.length) * 100) : 0;
+  $('#sub').textContent = all.length ? `${all.length}개 중 ${done}개 샀어요` : '여행 쇼핑 리스트';
+  $('#count').textContent = '';
+  if (!all.length) { $('#grid').innerHTML = ''; return; }
+  const todo = list.filter((i) => !i.bought);
+  const got = list.filter((i) => i.bought);
+  const total = todo.reduce((sum, i) => sum + (firstPrice(i) || 0), 0);
+  const row = (it) => {
+    const price = firstPrice(it);
+    const where = (it.shops || []).map((x) => x.name).filter(Boolean)[0];
+    const meta = [it.nameZh, it.sub || it.category, where].filter(Boolean).map(esc).join(' · ');
+    const photo = it.photos?.[0];
+    return `<li class="wish-row ${it.bought ? 'done' : ''}">
+      <button type="button" class="tick" data-tick="${esc(it.id)}" aria-pressed="${it.bought}" aria-label="${it.bought ? '안 산 걸로 되돌리기' : '샀어요'}">${icon('check')}</button>
+      <button type="button" class="wish-main" data-open="${esc(it.id)}">
+        ${photo ? `<img src="${esc(thumb(photo, 120))}" alt="" loading="lazy" />` : ''}
+        <span><strong>${esc(it.name)}</strong>${meta ? `<small>${meta}</small>` : ''}</span>
+      </button>
+      ${price !== null ? `<b class="wish-pr">${price.toLocaleString('ko-KR')}<small>원</small></b>` : ''}
+    </li>`;
+  };
+  $('#grid').innerHTML = `
+    <section class="trip">
+      <p class="trip-label">${icon('plane', 'ic sm')}CHINA SHOPPING LIST</p>
+      <p class="trip-num"><b>${done}</b> / ${all.length}</p>
+      <div class="trip-bar" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>
+      <p class="trip-foot">${todo.length ? `남은 ${todo.length}개${total ? ` · 예상 ${total.toLocaleString('ko-KR')}원` : ''}` : '다 샀어요!'}</p>
+    </section>
+    ${list.length ? '' : '<p class="nores">검색 결과가 없어요.</p>'}
+    ${todo.length ? `<h3 class="wish-h">살 것 <small>${todo.length}</small></h3><ul class="wish">${todo.map(row).join('')}</ul>` : ''}
+    ${got.length ? `<h3 class="wish-h">산 것 <small>${got.length}</small></h3><ul class="wish">${got.map(row).join('')}</ul>` : ''}`;
+}
+
+// 구매함 켜고 끄기 (화면은 먼저 바뀌고, 저장에 실패하면 되돌림)
+function toggleBought(it) {
+  const next = !it.bought;
+  const redraw = () => { render(); if ($('#detail').open && $('#detail').dataset.id === it.id) renderDetail(it); };
+  it.bought = next; redraw();
+  updateDoc(doc(db, 'items', it.id), { bought: next, updatedAt: serverTimestamp() })
+    .catch((err) => { it.bought = !next; redraw(); firestoreError(err); });
 }
 
 function card(it) {
@@ -383,13 +436,7 @@ $('#detail').addEventListener('click', async (e) => {
     state.lowOpen = state.lowOpen === it.id ? null : it.id;
     renderDetail(it);
   }
-  else if (e.target.closest('[data-bought]') && it) {
-    // 한 번 누르면 바로 저장 (화면은 먼저 바뀌고, 실패하면 되돌림)
-    const next = !it.bought;
-    it.bought = next; renderDetail(it); render();
-    updateDoc(doc(db, 'items', it.id), { bought: next, updatedAt: serverTimestamp() })
-      .catch((err) => { it.bought = !next; renderDetail(it); render(); firestoreError(err); });
-  }
+  else if (e.target.closest('[data-bought]') && it) toggleBought(it);
   else if (e.target.closest('[data-delete]') && it) {
     if (!confirm(`'${it.name}'을(를) 삭제할까요?`)) return;
     try {
@@ -862,10 +909,24 @@ function applyChina() {
   const b = $('#cnBtn');
   b.setAttribute('aria-pressed', String(state.china));
   b.classList.toggle('on', state.china);
-  store.set('cnMode', state.china ? '1' : '0');
+  b.textContent = state.china ? '내 노트' : '중국';
+  $('#title').textContent = state.china ? '중국 쇼핑 위시' : '추천템 노트';
+  $('#search').placeholder = state.china ? '이름, 중국어 이름, 파는 곳 검색' : '이름, 파는 곳, 장단점 검색';
+  $('#addBtn').lastChild.textContent = state.china ? '담기' : '등록';
+  document.title = state.china ? '중국 쇼핑 위시 · 추천템 노트' : '추천템 노트';
+  window.scrollTo(0, 0);
   render();
 }
-$('#cnBtn').addEventListener('click', () => { state.china = !state.china; applyChina(); });
+// 중국은 따로 된 페이지: 주소 끝이 #china. 뒤로 가기로도 돌아옴
+$('#cnBtn').addEventListener('click', () => {
+  if (!state.china) { history.pushState({ cn: true }, '', '#china'); state.china = true; applyChina(); return; }
+  if (history.state?.cn) { history.back(); return; } // popstate에서 돌아감
+  history.replaceState(null, '', location.pathname + location.search);
+  state.china = false; applyChina();
+});
+const syncRoute = () => { const c = location.hash === '#china'; if (c !== state.china) { state.china = c; applyChina(); } };
+window.addEventListener('hashchange', syncRoute);
+window.addEventListener('popstate', syncRoute);
 $('#addBtn').addEventListener('click', () => openForm());
 $('#emptyAdd').addEventListener('click', () => openForm());
 
@@ -896,8 +957,10 @@ $('#search').addEventListener('input', (e) => { state.search = e.target.value; r
 $('#own').addEventListener('change', (e) => { state.own = e.target.value; render(); });
 $('#sort').addEventListener('change', (e) => { state.sort = e.target.value; render(); });
 $('#grid').addEventListener('click', (e) => {
-  const c = e.target.closest('.card');
-  if (c) openDetail(c.dataset.id);
+  const tick = e.target.closest('[data-tick]');
+  if (tick) { const it = state.items.find((i) => i.id === tick.dataset.tick); if (it) toggleBought(it); return; }
+  const c = e.target.closest('.card, [data-open]');
+  if (c) openDetail(c.dataset.id || c.dataset.open);
 });
 
 applyChina();
