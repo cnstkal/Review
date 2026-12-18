@@ -160,6 +160,12 @@ function categories() {
   return [...new Set([...base, ...used])];
 }
 
+// 처음 적은 파는 곳의 가격 (최저가는 눌러야만 보여 줌)
+function firstPrice(item) {
+  const s = (item.shops || []).find((x) => typeof x.price === 'number');
+  return s ? s.price : null;
+}
+
 function minPrice(item) {
   const prices = (item.shops || []).map((s) => s.price).filter((p) => typeof p === 'number');
   return prices.length ? Math.min(...prices) : null;
@@ -274,7 +280,7 @@ function render() {
 
 function card(it) {
   const photo = it.photos?.[0];
-  const price = minPrice(it);
+  const price = firstPrice(it);
   const shopN = (it.shops || []).length;
   const vi = vInfo(it);
   const point = it.verdict === 'not' ? it.cons?.[0] : it.pros?.[0];
@@ -287,7 +293,7 @@ function card(it) {
         ${point ? `<span class="point">${icon(it.verdict === 'not' ? 'minus' : 'check', 'ic sm')}<span>${esc(point)}</span></span>` : ''}
       </span>
       <span class="pr">${price !== null
-        ? `<b>${price.toLocaleString('ko-KR')}<small>원</small></b>${shopN > 1 ? `<i>최저가 · ${shopN}곳</i>` : ''}`
+        ? `<b>${price.toLocaleString('ko-KR')}<small>원</small></b>${shopN > 1 ? `<i>${shopN}곳</i>` : ''}`
         : '<i>가격 미정</i>'}</span>
     </button>`;
 }
@@ -298,8 +304,14 @@ function renderDetail(it) {
   const dlg = $('#detail');
   dlg.dataset.id = it.id;
   const vi = vInfo(it);
-  const shops = (it.shops || []).slice().sort((a, b) => (a.price ?? Infinity) - (b.price ?? Infinity));
+  const showLow = state.lowOpen === it.id;
+  const all = it.shops || [];
+  const shops = showLow ? all.slice().sort((a, b) => (a.price ?? Infinity) - (b.price ?? Infinity)) : all;
   const low = minPrice(it);
+  const head = showLow ? low : firstPrice(it);
+  const priced = all.filter((x) => typeof x.price === 'number');
+  const lowShop = priced.find((x) => x.price === low);
+  const gap = priced.length > 1 ? Math.max(...priced.map((x) => x.price)) - low : 0;
   const src = safeUrl(it.sourceUrl);
   const list = (arr, ic) => arr?.length
     ? `<ul>${arr.map((p) => `<li>${icon(ic, 'ic sm')}<span>${esc(p)}</span></li>`).join('')}</ul>`
@@ -314,7 +326,7 @@ function renderDetail(it) {
       ${it.photos?.length ? `<div class="gallery">${it.photos.map((p) => `<a href="${esc(p)}" target="_blank" rel="noopener"><img src="${esc(thumb(p, 900))}" alt="" /></a>`).join('')}</div>` : ''}
       <p class="d-meta"><b class="v">${icon(vi.icon, 'ic sm')}${vi.label}템</b>${esc(it.category || '')}${it.sub ? ` · ${esc(it.sub)}` : ''}${it.china ? '<em class="cn-tag">중국구매</em>' : ''}${it.bought ? '<em class="bought-tag">구매함</em>' : ''}</p>
       <h3 class="d-name">${esc(it.name)}</h3>
-      ${low !== null ? `<p class="d-price"><b>${low.toLocaleString('ko-KR')}</b>원${shops.length > 1 ? '<i>최저가</i>' : ''}</p>` : ''}
+      ${head !== null ? `<p class="d-price"><b>${head.toLocaleString('ko-KR')}</b>원${showLow && priced.length > 1 ? '<i>최저가</i>' : ''}</p>` : ''}
 
       <div class="pc">
         <section class="pros"><h4>장점</h4>${list(it.pros, 'check')}</section>
@@ -331,10 +343,14 @@ function renderDetail(it) {
         </dl>
         ${it.menus?.length ? `<h5 class="sub">대표메뉴</h5><ul class="menus">${it.menus.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
       </section>` : ''}
-      ${shops.length ? `<section class="blk"><h4>파는 곳</h4><ul class="ledger">${shops.map((s) => {
+      ${shops.length ? `<section class="blk"><h4>파는 곳</h4>
+        ${priced.length > 1 ? (showLow
+          ? `<p class="low-box">${icon('check', 'ic sm')}<span><b>${esc(lowShop.name || '파는 곳')}</b>이(가) 제일 싸요${gap ? ` · 최대 ${gap.toLocaleString('ko-KR')}원 차이` : ''}</span><button type="button" class="link" data-low>접기</button></p>`
+          : '<button type="button" class="low-btn" data-low>최저가 보기</button>') : ''}
+        <ul class="ledger">${shops.map((s) => {
         const u = safeUrl(s.url);
         const nm = esc(s.name || '파는 곳');
-        const isLow = s.price !== null && s.price === low && shops.length > 1;
+        const isLow = showLow && s.price !== null && s.price === low && priced.length > 1;
         return `<li class="${isLow ? 'lowest' : ''}">
           ${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${nm}${icon('ext', 'ic sm')}</a>` : `<span class="shop-nm">${nm}</span>`}
           <span class="dots" aria-hidden="true"></span>
@@ -352,6 +368,7 @@ function renderDetail(it) {
 function openDetail(id) {
   const it = state.items.find((i) => i.id === id);
   if (!it) return;
+  state.lowOpen = null; // 최저가는 열 때마다 접힌 상태로 시작
   renderDetail(it);
   $('#detail').showModal();
   $('#detail').scrollTop = 0;
@@ -362,6 +379,10 @@ $('#detail').addEventListener('click', async (e) => {
   const it = state.items.find((i) => i.id === dlg.dataset.id);
   if (e.target.closest('[data-close]') || e.target === dlg) dlg.close();
   else if (e.target.closest('[data-edit]') && it) { dlg.close(); openForm(it); }
+  else if (e.target.closest('[data-low]') && it) {
+    state.lowOpen = state.lowOpen === it.id ? null : it.id;
+    renderDetail(it);
+  }
   else if (e.target.closest('[data-bought]') && it) {
     // 한 번 누르면 바로 저장 (화면은 먼저 바뀌고, 실패하면 되돌림)
     const next = !it.bought;
