@@ -375,3 +375,7 @@ dialog.sheet, #itemForm, .sheet-body { max-width: 100%; overflow-x: hidden; }
 .low-box span { flex: 1; }
 .low-box b { color: var(--accent); }
 .low-box .link { font-size: 13px; }
+
+/* 중국 위시리스트 앱: 추천/애매/비추 없음 */
+body.cn #verdictTabs, body.cn #verdictSeg, body.cn .card .v, body.cn .d-meta .v { display: none; }
+body.cn .filters .cats:first-of-type { padding-top: 14px; }
