@@ -379,3 +379,14 @@ dialog.sheet, #itemForm, .sheet-body { max-width: 100%; overflow-x: hidden; }
 /* 중국 위시리스트 앱: 추천/애매/비추 없음 */
 body.cn #verdictTabs, body.cn #verdictSeg, body.cn .card .v, body.cn .d-meta .v { display: none; }
 body.cn .filters .cats:first-of-type { padding-top: 14px; }
+
+/* 중국 앱: 위안 ↔ 원 */
+.shop-row.cn { grid-template-columns: 1fr 86px 70px 34px; }
+.shop-row.cn .s-url { grid-column: 1 / 4; }
+.shop-row.cn .x { grid-row: 1 / 3; grid-column: 4; }
+.shop-row .s-cur { border: 0; border-radius: var(--r-sm); background: var(--bg); padding: 0 8px; font-size: 16px; font-weight: 600; }
+.shop-row .s-krw { grid-column: 1 / 4; font-size: 13px; font-weight: 600; color: var(--accent); }
+.shop-row .s-krw:empty { display: none; }
+.rate-note { margin: -2px 0 10px; font-size: 13px; color: var(--mute); }
+.ledger b .cny, .d-price .cny { font-size: 13px; font-weight: 600; color: var(--mute); margin-right: 6px; }
+.d-price .cny { margin: 0 0 0 8px; }

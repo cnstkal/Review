@@ -146,6 +146,42 @@ const asArray = (v) => (Array.isArray(v) ? v : typeof v === 'string' && v ? v.sp
 
 // 가격 글에서 금액 하나만 읽음: "약 16,800원 (정가 20,000원)" → 16800, "1만 5천원" → 15000, "1만6800원" → 16800
 const MAX_PRICE = 999_999_999_999;
+/* ---------- 위안 → 원 (중국 앱) ---------- */
+// 오늘 환율을 인터넷에서 받아 12시간 동안 기억. 못 받으면 마지막으로 받은 값, 그것도 없으면 기본값
+const FALLBACK_RATE = 195;
+const rateSaved = (() => { try { return JSON.parse(store.get('cnyRate') || 'null'); } catch { return null; } })();
+const fx = { rate: rateSaved?.v || FALLBACK_RATE, at: rateSaved?.t || 0, live: !!rateSaved };
+const toKrw = (cny) => Math.round(cny * fx.rate);
+const isYuan = (t) => /위안|元|¥|￥|rmb|cny|块/i.test(String(t || ''));
+const fmtCny = (n) => '¥' + (Math.round(n * 100) / 100).toLocaleString('ko-KR');
+function parseCny(str) {
+  const m = String(str ?? '').match(/\d[\d,]*(?:\.\d+)?/);
+  if (!m) return null;
+  const v = Math.round(parseFloat(m[0].replace(/,/g, '')) * 100) / 100;
+  return Number.isFinite(v) && v > 0 && v < 1e9 ? v : null;
+}
+async function loadRate() {
+  if (!CHINA_APP || Date.now() - fx.at < 12 * 3600e3) return;
+  try {
+    const res = await fetch('https://open.er-api.com/v6/latest/CNY');
+    const v = (await res.json())?.rates?.KRW;
+    if (!(v > 50 && v < 1000)) return;
+    Object.assign(fx, { rate: v, at: Date.now(), live: true });
+    store.set('cnyRate', JSON.stringify({ v, t: fx.at }));
+    // 위안으로 적은 가격을 새 환율로 다시 계산
+    state.items.forEach((it) => it.shops.forEach((x) => { if (x.cny != null) x.price = toKrw(x.cny); }));
+    render();
+    document.querySelectorAll('#shops .shop-row').forEach(updateKrwHint);
+    showRate();
+  } catch { /* 환율을 못 받아도 마지막 값으로 계속 동작 */ }
+}
+function showRate() {
+  const el = $('#rateNote');
+  if (!el) return;
+  el.hidden = !CHINA_APP;
+  el.textContent = `1위안 = ${fx.rate.toFixed(1)}원으로 계산해요${fx.live ? '' : ' (예상 환율)'}`;
+}
+
 function parsePrice(str) {
   const s = String(str ?? '');
   const man = s.match(/(\d+(?:\.\d+)?)\s*만(?:\s*(\d[\d,]*)(?!\s*천))?/);
@@ -170,8 +206,10 @@ function normalizeItem(id, raw = {}) {
     .map((s) => ({
       name: String(s.name ?? '').trim(),
       price: typeof s.price === 'number' && Number.isFinite(s.price) ? s.price : parsePrice(s.price),
+      cny: typeof s.cny === 'number' && s.cny > 0 ? s.cny : null, // 위안으로 적은 가격
       url: String(s.url ?? '').trim(),
-    }));
+    }))
+    .map((s) => (s.cny != null ? { ...s, price: toKrw(s.cny) } : s));
   return {
     ...raw,
     id,
@@ -338,6 +376,7 @@ function card(it) {
   const photo = it.photos?.[0];
   const price = firstPrice(it);
   const shopN = (it.shops || []).length;
+  const cny = (it.shops || []).find((x) => typeof x.price === 'number')?.cny;
   const vi = vInfo(it);
   const point = it.verdict === 'not' && !CHINA_APP ? it.cons?.[0] : it.pros?.[0];
   return `
@@ -349,7 +388,7 @@ function card(it) {
         ${point ? `<span class="point">${icon(it.verdict === 'not' && !CHINA_APP ? 'minus' : 'check', 'ic sm')}<span>${esc(point)}</span></span>` : ''}
       </span>
       <span class="pr">${price !== null
-        ? `<b>${price.toLocaleString('ko-KR')}<small>원</small></b>${shopN > 1 ? `<i>${shopN}곳</i>` : ''}`
+        ? `<b>${price.toLocaleString('ko-KR')}<small>원</small></b>${cny != null ? `<i>${fmtCny(cny)}</i>` : ''}${shopN > 1 ? `<i>${shopN}곳</i>` : ''}`
         : '<i>가격 미정</i>'}</span>
     </button>`;
 }
@@ -365,6 +404,7 @@ function renderDetail(it) {
   const shops = showLow ? all.slice().sort((a, b) => (a.price ?? Infinity) - (b.price ?? Infinity)) : all;
   const low = minPrice(it);
   const head = showLow ? low : firstPrice(it);
+  const headCny = all.find((x) => x.price === head && x.cny != null)?.cny;
   const priced = all.filter((x) => typeof x.price === 'number');
   const lowShop = priced.find((x) => x.price === low);
   const gap = priced.length > 1 ? Math.max(...priced.map((x) => x.price)) - low : 0;
@@ -382,7 +422,7 @@ function renderDetail(it) {
       ${it.photos?.length ? `<div class="gallery">${it.photos.map((p) => `<a href="${esc(p)}" target="_blank" rel="noopener"><img src="${esc(thumb(p, 900))}" alt="" /></a>`).join('')}</div>` : ''}
       <p class="d-meta"><b class="v">${icon(vi.icon, 'ic sm')}${vi.label}템</b>${esc(it.category || '')}${it.sub ? ` · ${esc(it.sub)}` : ''}${it.china && !CHINA_APP ? '<em class="cn-tag">중국구매</em>' : ''}${it.bought ? '<em class="bought-tag">구매함</em>' : ''}</p>
       <h3 class="d-name">${esc(it.name)}</h3>
-      ${head !== null ? `<p class="d-price"><b>${head.toLocaleString('ko-KR')}</b>원${showLow && priced.length > 1 ? '<i>최저가</i>' : ''}</p>` : ''}
+      ${head !== null ? `<p class="d-price"><b>${head.toLocaleString('ko-KR')}</b>원${headCny != null ? `<span class="cny">${fmtCny(headCny)}</span>` : ''}${showLow && priced.length > 1 ? '<i>최저가</i>' : ''}</p>` : ''}
 
       <div class="pc">
         <section class="pros"><h4>장점</h4>${list(it.pros, 'check')}</section>
@@ -410,7 +450,7 @@ function renderDetail(it) {
         return `<li class="${isLow ? 'lowest' : ''}">
           ${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${nm}${icon('ext', 'ic sm')}</a>` : `<span class="shop-nm">${nm}</span>`}
           <span class="dots" aria-hidden="true"></span>
-          <b>${s.price !== null ? s.price.toLocaleString('ko-KR') + '원' : '-'}</b></li>`;
+          <b>${s.cny != null ? `<small class="cny">${fmtCny(s.cny)}</small>` : ''}${s.price !== null ? s.price.toLocaleString('ko-KR') + '원' : '-'}</b></li>`;
       }).join('')}</ul></section>` : ''}
 
       ${it.sourceBy || src ? `<section class="blk"><h4>출처</h4><p>${esc(it.sourceBy || '')}${src ? ` <a href="${esc(src)}" target="_blank" rel="noopener">원본 보기${icon('ext', 'ic sm')}</a>` : ''}</p></section>` : ''}
@@ -481,7 +521,13 @@ function collectForm() {
     sourceUrl: form.sourceUrl.value.trim(),
     photos: state.formPhotos.filter((p) => p.url).map((p) => p.url),
     shops: [...document.querySelectorAll('#shops .shop-row')].map((r) => {
-      return { name: r.querySelector('.s-name').value.trim(), price: parsePrice(r.querySelector('.s-price').value), url: r.querySelector('.s-url').value.trim() };
+      const name = r.querySelector('.s-name').value.trim();
+      const url = r.querySelector('.s-url').value.trim();
+      const raw = r.querySelector('.s-price').value;
+      if (!CHINA_APP) return { name, price: parsePrice(raw), url };
+      // 중국 앱: 위안이면 원래 위안 값(cny)과 원화로 바꾼 값(price)을 같이 저장 (정렬·최저가는 원화 기준)
+      const cny = rowYuan(r) ? parseCny(raw) : null;
+      return { name, price: cny != null ? toKrw(cny) : parsePrice(raw), cny, url };
     }).filter((s) => s.name || s.price !== null || s.url),
   };
 }
@@ -632,14 +678,14 @@ async function pasteNew() {
   // 등록 화면 안에서 기본 정보만 채움 (장단점·메모 등 이미 쓴 내용은 그대로 둠)
   form.itemName.value = d.name;
   if (d.category) fillCategorySelect(d.category);
-  const price = parsePrice(d.price);
+  // 중국 앱에서는 "35위안·¥35·35元"이나 단위 없는 숫자를 위안으로, "원"이 붙으면 원으로 봄
+  const yuanPrice = CHINA_APP && d.price && (isYuan(d.price) || !/원/.test(d.price));
+  const shopData = yuanPrice ? { name: d.shop || '', cny: parseCny(d.price), price: null } : { name: d.shop || '', price: parsePrice(d.price) };
+  if (!CHINA_APP || !yuanPrice) shopData.cny = null;
   const first = document.querySelector('#shops .shop-row');
-  if (first && !first.querySelector('.s-name').value.trim() && !first.querySelector('.s-price').value.trim()) {
-    first.querySelector('.s-name').value = d.shop || '';
-    first.querySelector('.s-price').value = price !== null ? price.toLocaleString('ko-KR') : '';
-  } else {
-    $('#shops').append(shopRow({ name: d.shop || '', price }));
-  }
+  const row = shopRow(shopData);
+  if (first && !first.querySelector('.s-name').value.trim() && !first.querySelector('.s-price').value.trim()) first.replaceWith(row);
+  else $('#shops').append(row);
   if (d.pros) form.pros.value = d.pros.join('\n');
   if (d.cons) form.cons.value = d.cons.join('\n');
   if (d.sub && SUB_NAMES.includes(d.sub.trim())) { $('#subSelect').value = d.sub.trim(); state.subManual = true; } else autoSub();
@@ -651,23 +697,53 @@ $('#pasteNew').addEventListener('click', pasteNew);
 
 function shopRow(s = {}) {
   const row = document.createElement('div');
-  row.className = 'shop-row';
+  row.className = CHINA_APP ? 'shop-row cn' : 'shop-row';
+  // 중국 앱은 기본이 위안. 원으로 적어 둔 가격만 원으로 보여 줌
+  const yuan = CHINA_APP && (s.cny != null || s.price == null);
   row.innerHTML = `
     <input class="s-name" placeholder="파는 곳 (예: 올리브영)" value="${esc(s.name || '')}" />
-    <input class="s-price" inputmode="numeric" placeholder="가격" value="${typeof s.price === 'number' ? s.price.toLocaleString('ko-KR') : ''}" />
+    <input class="s-price" inputmode="${yuan ? 'decimal' : 'numeric'}" placeholder="가격" value="${yuan ? (s.cny ?? '') : typeof s.price === 'number' ? s.price.toLocaleString('ko-KR') : ''}" />
+    ${CHINA_APP ? `<select class="s-cur" aria-label="화폐"><option value="cny" ${yuan ? 'selected' : ''}>위안</option><option value="krw" ${yuan ? '' : 'selected'}>원</option></select>` : ''}
     <input class="s-url" type="url" placeholder="구매 링크 (선택)" value="${esc(s.url || '')}" />
-    <button type="button" class="x" aria-label="삭제">${icon('x', 'ic sm')}</button>`;
+    <button type="button" class="x" aria-label="삭제">${icon('x', 'ic sm')}</button>
+    ${CHINA_APP ? '<small class="s-krw"></small>' : ''}`;
+  updateKrwHint(row);
   return row;
 }
 
 $('#shops').addEventListener('click', (e) => {
   if (e.target.closest('.x')) e.target.closest('.shop-row').remove();
 });
+const rowYuan = (row) => row.querySelector('.s-cur')?.value === 'cny';
+// 위안으로 적으면 바로 아래에 "약 6,830원" 표시
+function updateKrwHint(row) {
+  const hint = row.querySelector('.s-krw');
+  if (!hint) return;
+  const cny = rowYuan(row) ? parseCny(row.querySelector('.s-price').value) : null;
+  hint.textContent = cny ? `약 ${toKrw(cny).toLocaleString('ko-KR')}원` : '';
+}
 $('#shops').addEventListener('input', (e) => {
-  // 가격 입력 시 숫자만 남기고 천 단위 쉼표
   if (!e.target.classList.contains('s-price')) return;
-  const digits = e.target.value.replace(/[^\d]/g, '').slice(0, 12);
-  e.target.value = digits ? Number(digits).toLocaleString('ko-KR') : '';
+  const row = e.target.closest('.shop-row');
+  if (rowYuan(row)) {
+    // 위안: 숫자와 소수점(한 개, 소수 둘째 자리까지)
+    let v = e.target.value.replace(/[^\d.]/g, '');
+    const [i, ...rest] = v.split('.');
+    v = rest.length ? `${i.slice(0, 9)}.${rest.join('').slice(0, 2)}` : i.slice(0, 9);
+    e.target.value = v;
+  } else {
+    // 원: 숫자만 남기고 천 단위 쉼표
+    const digits = e.target.value.replace(/[^\d]/g, '').slice(0, 12);
+    e.target.value = digits ? Number(digits).toLocaleString('ko-KR') : '';
+  }
+  updateKrwHint(row);
+});
+$('#shops').addEventListener('change', (e) => {
+  if (!e.target.classList.contains('s-cur')) return;
+  const row = e.target.closest('.shop-row');
+  const inp = row.querySelector('.s-price');
+  inp.inputMode = rowYuan(row) ? 'decimal' : 'numeric';
+  inp.dispatchEvent(new Event('input', { bubbles: true }));
 });
 $('#addShop').addEventListener('click', () => {
   const row = shopRow();
@@ -960,3 +1036,5 @@ $('#grid').addEventListener('click', (e) => {
 
 applyApp();
 render();
+showRate();
+loadRate();
