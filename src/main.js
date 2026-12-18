@@ -28,28 +28,47 @@ const BEAUTY = '화장품';
 
 // 화장품 세부 카테고리: 이름에 들어간 단어로 자동 분류 (위에 있는 것부터 먼저 검사)
 const SUBCATS = [
-  ['도구', /브러시|브러쉬|퍼프|기름종이|뷰러|스펀지|brush|puff/i],
+  // 헷갈리기 쉬운 것 먼저
+  ['헤어', /헤어\s?마스카라/],
+  ['베이스', /컨실/],
+  ['토너·패드', /에센스\s?패드|토너\s?패드/],
+  ['도구', /브러시|브러쉬|퍼프|뷰러|스펀지|기름종이|속눈썹|샤프너$|brush|puff/i],
   ['선케어', /선크림|선스틱|선쿠션|선세럼|선젤|선밀크|선로션|선블록|선케어|썬|자외선|spf|sun/i],
   ['클렌징', /클렌징|클렌저|폼클|리무버|필링|스크럽|cleans/i],
-  ['립', /립|틴트|글로스|루즈|lip|tint/i],
-  ['아이섀도우', /섀도|쉐도|새도|팔레트|shadow|palette/i],
-  ['아이라이너', /라이너|펜슬|애교살|liner|pencil/i],
+  ['립', /립|틴트|글로스|루즈|무스\s?벨벳|머드\s?팟|lip|tint/i],
+  ['아이섀도우', /섀도|쉐도|새도|팔레트|글리터|아이즈|아이\s?디자이너|크레용|shadow|palette|glitter/i],
+  ['아이라이너·애교살', /라이너|펜슬|애교|liner|pencil/i],
   ['마스카라', /마스카라|mascara/i],
   ['브로우', /브로우|눈썹|brow/i],
   ['블러셔', /블러셔|블러쉬|러쉬|치크|blush/i],
   ['하이라이터·쉐딩', /하이라이터|쉐딩|셰딩|컨투어|highlight/i],
-  ['베이스', /쿠션|파운데이션|코렉터|픽서|파데|프라이머|컨실러|베이스|톤업|비비|팩트|파우더|cushion|foundation|primer|concealer/i],
+  ['베이스', /쿠션|파운데이션|파데|코렉터|픽서|프라이머|베이스|톤업|비비|팩트|파우더|cushion|foundation|primer/i],
   ['헤어', /샴푸|린스|트리트먼트|헤어|두피|shampoo|hair/i],
   ['바디', /바디|핸드|풋크림|데오|body|hand/i],
   ['향수', /향수|퍼퓸|오드|코롱|perfume|parfum/i],
   ['네일', /네일|매니큐어|nail/i],
   ['마스크팩', /마스크|팩(?!토리)|mask/i],
+  ['토너·패드', /토너|패드|미스트|소프트너|bha|aha|pha|toner|pad|mist/i],
   ['세럼·앰플', /세럼|앰플|에센스|부스터|레티놀|오일|비타민|나이아신|서스펜션|serum|ampoule|essence|oil/i],
-  ['토너·패드', /토너|패드|미스트|소프트너|각질|bha|aha|pha|toner|pad|mist/i],
   ['크림·로션', /크림|로션|에멀전|에멀젼|젤|밤|cream|lotion/i],
 ];
-const SUB_NAMES = [...SUBCATS.map(([n]) => n), '기타'];
-const guessSub = (name) => (SUBCATS.find(([, re]) => re.test(String(name || ''))) || ['기타'])[0];
+// 칩·선택 목록에 보이는 순서 (스킨케어 → 메이크업 → 그 밖)
+const SUB_NAMES = ['클렌징', '토너·패드', '세럼·앰플', '크림·로션', '선케어', '마스크팩', '베이스', '블러셔', '하이라이터·쉐딩',
+  '아이섀도우', '아이라이너·애교살', '마스카라', '브로우', '립', '헤어', '바디', '향수', '네일', '도구', '기타'];
+// 스킨케어는 이름 끝쪽에 있는 단어가 종류임 (예: "미스트 세럼" → 세럼, "에센스 패드" → 패드)
+const SKIN = ['토너·패드', '세럼·앰플', '크림·로션', '마스크팩'];
+const lastHit = (re, t) => { let at = -1; for (const m of t.matchAll(new RegExp(re.source, re.flags.replace('g', '') + 'g'))) at = m.index + m[0].length; return at; };
+const guessSub = (name) => {
+  // 괄호 안(색상·구성)은 빼고 보되, 그래도 모르면 괄호 안까지 봄
+  let t = String(name || '').replace(/\([^)]*\)|\[[^\]]*\]/g, ' ');
+  let first = SUBCATS.find(([, re]) => re.test(t));
+  if (!first) { t = String(name || ''); first = SUBCATS.find(([, re]) => re.test(t)); }
+  if (!first) return '기타';
+  if (!SKIN.includes(first[0])) return first[0];
+  let best = first[0], pos = -1;
+  for (const [n, re] of SUBCATS) if (SKIN.includes(n)) { const p = lastHit(re, t); if (p > pos) { pos = p; best = n; } }
+  return best;
+};
 const norm = (s) => String(s || '').toLowerCase().replace(/\s+/g, '');
 // 중복 확인용 제품 키: 괄호 안 내용, 용량·개수, '기획/리필/세트' 같은 말, 기호를 빼고 비교
 // 예) "캔메이크 블러셔 (그라데이션 치크 / 크림 치크)" = "캔메이크 블러셔" = "캔메이크 블러셔 6g 기획"
@@ -516,6 +535,7 @@ function autoSub() {
   if (state.subManual) return;
   $('#subSelect').value = guessSub(form.itemName.value);
 }
+$('#subSelect').innerHTML = SUB_NAMES.map((n) => `<option>${esc(n)}</option>`).join('');
 $('#subSelect').addEventListener('change', () => { state.subManual = true; });
 form.itemName.addEventListener('input', autoSub);
 
