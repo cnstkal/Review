@@ -75,8 +75,9 @@ const norm = (s) => String(s || '').toLowerCase().replace(/\s+/g, '');
 const productKey = (s) => {
   const k = String(s || '').toLowerCase()
     .replace(/\([^)]*\)|\[[^\]]*\]|\{[^}]*\}|（[^）]*）|【[^】]*】|<[^>]*>/g, ' ')
-    .replace(/\d+(\.\d+)?\s*(ml|g|kg|l|oz|매입|매|개입|개|입|ea|pcs|p|종|호|정|캡슐|회분|set)(?![a-z])/g, ' ')
+    .replace(/\d+(\.\d+)?\s*(ml|㎖|mg|㎎|g|kg|l|ℓ|oz|mm|cm|ppm|매입|매|개입|개|입|ea|pcs|p|종|호|정|알|포|팩|병|박스|box|캡슐|회분|set)(?![a-z])/g, ' ')
     .replace(/\d+\s*\+\s*\d+/g, ' ')
+    .replace(/#\s*[0-9a-z]+/g, ' ') // 색상 번호 (#25)
     .replace(/기획세트|기획|세트|리필|단품|본품|증정|한정판|한정|대용량|정품|리뉴얼|신제품|\bnew\b|\bmini\b/g, ' ')
     .replace(/[^0-9a-z가-힣ㄱ-ㅎ]/g, '');
   return k || norm(s);
