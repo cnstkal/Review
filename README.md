@@ -18,7 +18,7 @@
 ## 처음 한 번 설정
 
 ### 1. Firestore 만들기
-Firebase 콘솔 → 프로젝트 `fanfic-228b7` → **Firestore Database** → 데이터베이스 만들기.
+Firebase 콘솔 → 프로젝트 `review-f425c` → **Firestore Database** → 데이터베이스 만들기.
 
 ### 2. 보안 규칙 넣기
 Firestore → **규칙** 탭에 `firestore.rules` 내용을 붙여넣고 **게시**.
@@ -48,4 +48,4 @@ npm run build
 firebase deploy
 ```
 
-배포하면 `https://fanfic-228b7.web.app` 주소로 휴대폰에서 바로 쓸 수 있습니다.
+배포하면 `https://review-f425c.web.app` 주소로 휴대폰에서 바로 쓸 수 있습니다.

@@ -9,12 +9,12 @@ export const CLOUDINARY_PRESET = 'Everything';
 
 // Firebase 웹 앱 설정
 const firebaseConfig = {
-  apiKey: "AIzaSyDt6kg-c0Zqjfna2xuryNhUoS87EZn9dP0",
-  authDomain: "fanfic-228b7.firebaseapp.com",
-  projectId: "fanfic-228b7",
-  storageBucket: "fanfic-228b7.firebasestorage.app",
-  messagingSenderId: "261204619222",
-  appId: "1:261204619222:web:50f74e12ee4b86c8fafe77"
+  apiKey: "AIzaSyBV8kbIlv1znrmJaFVfXFhiAluetvJ7MMw",
+  authDomain: "review-f425c.firebaseapp.com",
+  projectId: "review-f425c",
+  storageBucket: "review-f425c.firebasestorage.app",
+  messagingSenderId: "833583553710",
+  appId: "1:833583553710:web:f1f58242c7a0c0d892613f"
 };
 
 export const app = initializeApp(firebaseConfig);
