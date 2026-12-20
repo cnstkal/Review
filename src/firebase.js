@@ -1,7 +1,5 @@
 import { initializeApp } from "firebase/app";
-import {
-  getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
-} from "firebase/firestore";
+import { getFirestore } from "firebase/firestore";
 import { FIREBASE_CONFIG } from "./app.js";
 
 // Cloudinary: 사진 업로드용 (unsigned upload preset)
@@ -12,16 +10,7 @@ export const CLOUDINARY_PRESET = 'Everything';
 
 export const app = initializeApp(FIREBASE_CONFIG);
 
-// 기기에 데이터를 저장해 두어 다시 열 때 빠르고, 인터넷이 끊겨도 목록을 볼 수 있게 함.
-// (사파리 개인정보 보호 모드처럼 저장소를 못 쓰면 일반 모드로 동작)
-function makeDb() {
-  try {
-    return initializeFirestore(app, {
-      localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
-    });
-  } catch (err) {
-    console.warn('오프라인 저장을 켜지 못해 일반 모드로 동작합니다.', err);
-    return getFirestore(app);
-  }
-}
-export const db = makeDb();
+// 오프라인 저장(persistentLocalCache)은 브라우저 localStorage 용량을 쓰는데,
+// cnstkal.github.io 아래 앱들이 같은 저장소를 나눠 써서 가득 차면 목록이 통째로 0개로 보임.
+// → 저장소를 안 쓰는 메모리 캐시로 동작 (데이터는 항상 서버 Firestore에서 불러옴)
+export const db = getFirestore(app);
