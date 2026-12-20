@@ -238,6 +238,8 @@ function normalizeItem(id, raw = {}) {
     china: !!raw.china,
     region: String(raw.region ?? '').trim(), // 중국 앱: 지역(도시) — 비어 있으면 없는 것
     bought: !!raw.bought,
+    myRating: Math.max(0, Math.min(5, Math.round(Number(raw.myRating) || 0))), // 내가 산 뒤 준 별점 (0 = 없음)
+    myReview: String(raw.myReview ?? '').slice(0, 300),
   };
 }
 
@@ -278,6 +280,19 @@ function toast(msg) {
   el.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { el.hidden = true; }, 3000);
+}
+
+// 내 리뷰(별점 + 한 줄 멘트) 저장. 글은 항상 입력칸의 현재 내용을 같이 저장.
+function saveReview(it, patch, announce = false) {
+  const ta = $('#detail').querySelector('#myReview');
+  const data = { myRating: it.myRating, myReview: ta ? ta.value.trim().slice(0, 300) : it.myReview, ...patch };
+  const prev = { myRating: it.myRating, myReview: it.myReview };
+  Object.assign(it, data);
+  renderDetail(it);
+  render();
+  updateDoc(doc(db, 'items', it.id), { ...data, updatedAt: serverTimestamp() })
+    .then(() => { if (announce) toast('리뷰를 저장했어요.'); })
+    .catch((err) => { Object.assign(it, prev); renderDetail(it); render(); firestoreError(err); });
 }
 
 function firestoreError(err) {
@@ -325,7 +340,7 @@ function filtered() {
     if (state.own === 'notyet' && it.bought) return false;
     if (subNames(state.category) && state.sub !== 'all' && it.sub !== state.sub) return false;
     if (!q) return true;
-    const hay = [it.name, it.nameEn, it.nameZh, it.address, it.region, it.category, it.sub, it.memo, it.sourceBy, ...(it.pros || []), ...(it.cons || []), ...(it.menus || []),
+    const hay = [it.name, it.nameEn, it.nameZh, it.address, it.region, it.category, it.sub, it.memo, it.myReview, it.sourceBy, ...(it.pros || []), ...(it.cons || []), ...(it.menus || []),
       ...(it.shops || []).map((s) => s.name)].join(' ').toLowerCase();
     return hay.includes(q);
   });
@@ -395,7 +410,7 @@ function card(it) {
     <button class="card ${vi.cls}${it.bought ? ' bought' : ''}" data-id="${esc(it.id)}">
       <span class="thumb">${photo ? `<img src="${esc(thumb(photo, 300))}" alt="" loading="lazy" />` : icon('box')}</span>
       <span class="body">
-        <span class="meta"><b class="v">${vi.label}</b><span class="cat-txt">${esc(it.category || '')}${it.sub ? ` · ${esc(it.sub)}` : ''}</span>${it.region ? `<em class="region-tag">${icon('pin', 'ic sm')}${esc(it.region)}</em>` : ''}${it.china && !CHINA_APP ? '<em class="cn-tag">중국구매</em>' : ''}${it.bought ? '<em class="bought-tag">구매함</em>' : ''}</span>
+        <span class="meta"><b class="v">${vi.label}</b><span class="cat-txt">${esc(it.category || '')}${it.sub ? ` · ${esc(it.sub)}` : ''}</span>${it.region ? `<em class="region-tag">${icon('pin', 'ic sm')}${esc(it.region)}</em>` : ''}${it.china && !CHINA_APP ? '<em class="cn-tag">중국구매</em>' : ''}${it.bought ? '<em class="bought-tag">구매함</em>' : ''}${it.bought && it.myRating ? `<em class="rate-tag">★ ${it.myRating}</em>` : ''}</span>
         <strong class="name">${esc(it.name)}</strong>
         ${point ? `<span class="point">${icon(it.verdict === 'not' ? 'minus' : 'check', 'ic sm')}<span>${esc(point)}</span></span>` : ''}
       </span>
@@ -409,6 +424,7 @@ function card(it) {
 
 function renderDetail(it) {
   const dlg = $('#detail');
+  const draft = dlg.dataset.id === it.id ? dlg.querySelector('#myReview')?.value : undefined; // 쓰던 리뷰 글은 다시 그려도 유지
   dlg.dataset.id = it.id;
   const vi = vInfo(it);
   const showLow = state.lowOpen === it.id;
@@ -468,6 +484,13 @@ function renderDetail(it) {
       ${it.sourceBy || src ? `<section class="blk"><h4>출처</h4><p>${esc(it.sourceBy || '')}${src ? ` <a href="${esc(src)}" target="_blank" rel="noopener">원본 보기${icon('ext', 'ic sm')}</a>` : ''}</p></section>` : ''}
       ${it.memo ? `<section class="blk"><h4>메모</h4><p class="memo">${esc(it.memo)}</p></section>` : ''}
 
+      ${it.bought ? `
+      <section class="blk my-review">
+        <h4>내 리뷰</h4>
+        <div class="stars" role="radiogroup" aria-label="별점">${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="star${n <= it.myRating ? ' on' : ''}" data-star="${n}" aria-label="${n}점">★</button>`).join('')}</div>
+        <textarea id="myReview" rows="3" maxlength="300" placeholder="써 보니 어땠나요? 한 줄 메모">${esc(draft ?? it.myReview)}</textarea>
+        <button type="button" class="btn review-save" data-save-review>리뷰 저장</button>
+      </section>` : ''}
       <button type="button" class="bought-btn ${it.bought ? 'on' : ''}" data-bought aria-pressed="${it.bought}">${icon('check', 'ic sm')}${it.bought ? '구매함' : '구매했으면 눌러주세요'}</button>
       <button type="button" class="del" data-delete>이 템 삭제</button>
     </div>`;
@@ -492,6 +515,11 @@ $('#detail').addEventListener('click', async (e) => {
     renderDetail(it);
   }
   else if (e.target.closest('[data-bought]') && it) toggleBought(it);
+  else if (e.target.closest('[data-star]') && it) {
+    const n = Number(e.target.closest('[data-star]').dataset.star);
+    saveReview(it, { myRating: it.myRating === n ? 0 : n }); // 같은 별을 다시 누르면 별점 취소
+  }
+  else if (e.target.closest('[data-save-review]') && it) saveReview(it, {}, true);
   else if (e.target.closest('[data-delete]') && it) {
     if (!confirm(`'${it.name}'을(를) 삭제할까요?`)) return;
     try {
