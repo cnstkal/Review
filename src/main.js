@@ -114,6 +114,8 @@ const productKey = (s) => {
 // 단, 뒤에 %가 있으면(레티놀 0.5% / 1%) 다른 제품이라 자르지 않음
 const coreKey = (s) => {
   const full = productKey(s);
+  // 향수·향 제품은 향이 다르면 호불호가 갈리는 다른 제품이라, 끝 이름까지 전부 같아야 같은 것으로 봄
+  if (/향|퍼퓸|퍼퓸|향수|코롱|오드|바디미스트|헤어미스트|디퓨저|캔들|perfume|parfum|cologne|\bedp\b|\bedt\b/i.test(String(s || ''))) return full;
   const toks = String(s || '').replace(/\([^)]*\)|\[[^\]]*\]|【[^】]*】/g, ' ').split(/\s+/).filter(Boolean);
   let last = -1;
   toks.forEach((t, i) => { if (SUBCATS.some(([, re]) => re.test(t))) last = i; });
