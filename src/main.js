@@ -395,7 +395,7 @@ function card(it) {
     <button class="card ${vi.cls}${it.bought ? ' bought' : ''}" data-id="${esc(it.id)}">
       <span class="thumb">${photo ? `<img src="${esc(thumb(photo, 300))}" alt="" loading="lazy" />` : icon('box')}</span>
       <span class="body">
-        <span class="meta"><b class="v">${vi.label}</b>${esc(it.category || '')}${it.sub ? ` · ${esc(it.sub)}` : ''}${it.region ? `<em class="region-tag">${icon('pin', 'ic sm')}${esc(it.region)}</em>` : ''}${it.china && !CHINA_APP ? '<em class="cn-tag">중국구매</em>' : ''}${it.bought ? '<em class="bought-tag">구매함</em>' : ''}</span>
+        <span class="meta"><b class="v">${vi.label}</b><span class="cat-txt">${esc(it.category || '')}${it.sub ? ` · ${esc(it.sub)}` : ''}</span>${it.region ? `<em class="region-tag">${icon('pin', 'ic sm')}${esc(it.region)}</em>` : ''}${it.china && !CHINA_APP ? '<em class="cn-tag">중국구매</em>' : ''}${it.bought ? '<em class="bought-tag">구매함</em>' : ''}</span>
         <strong class="name">${esc(it.name)}</strong>
         ${point ? `<span class="point">${icon(it.verdict === 'not' ? 'minus' : 'check', 'ic sm')}<span>${esc(point)}</span></span>` : ''}
       </span>
@@ -833,9 +833,7 @@ async function uploadImage(file) {
   return data.secure_url;
 }
 
-$('#photoInput').addEventListener('change', async (e) => {
-  const files = [...e.target.files];
-  e.target.value = '';
+async function addPhotoFiles(files) {
   await Promise.all(files.map(async (f) => {
     const slot = { uploading: true };
     state.formPhotos.push(slot);
@@ -851,6 +849,22 @@ $('#photoInput').addEventListener('change', async (e) => {
     }
     renderFormPhotos();
   }));
+}
+
+$('#photoInput').addEventListener('change', (e) => {
+  const files = [...e.target.files];
+  e.target.value = '';
+  addPhotoFiles(files);
+});
+
+// 캡처/복사한 이미지를 Ctrl+V(⌘V)로 바로 첨부 (파일 저장 불필요)
+document.addEventListener('paste', (e) => {
+  if (!$('#formDlg').open) return;
+  const items = [...(e.clipboardData?.items || [])];
+  const files = items.filter((it) => it.kind === 'file' && it.type.startsWith('image/')).map((it) => it.getAsFile()).filter(Boolean);
+  if (!files.length) return;
+  e.preventDefault();
+  addPhotoFiles(files);
 });
 
 function openForm(it = null) {

@@ -123,7 +123,9 @@ main { max-width: 760px; margin: 0 auto; padding: 0 20px 120px; }
 .thumb img { width: 100%; height: 100%; object-fit: cover; }
 .thumb .ic { width: 28px; height: 28px; }
 .body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.meta { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--mute); font-weight: 500; }
+.meta { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 13px; color: var(--mute); font-weight: 500; white-space: nowrap; }
+.meta > * { flex-shrink: 0; }
+.cat-txt { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .v { font-weight: 800; display: inline-flex; align-items: center; gap: 4px; }
 .rec .v { color: var(--rec); }
 .not .v { color: var(--not); }
@@ -314,7 +316,8 @@ html, a, button, input, select, textarea, label, [role="button"] { touch-action:
 .link:focus, .link:focus-visible { outline: none; }
 
 /* 시트 안에서 가로로 넘치는 부분 잘라내기 (입력칸이 화면 밖으로 밀려나는 현상 방지) */
-dialog.sheet, #itemForm, .sheet-body { max-width: 100%; overflow-x: hidden; }
+dialog.sheet { overflow-x: hidden; }
+#itemForm, .sheet-body { max-width: 100%; overflow-x: hidden; }
 .field, .field > *, .shop-row > * { min-width: 0; max-width: 100%; }
 .field textarea, .field input, .field select { width: 100%; max-width: 100%; }
 
@@ -393,3 +396,11 @@ body.cn .seg { grid-template-columns: 1fr 1fr; }
 .region-tag { display: inline-flex; align-items: center; gap: 2px; font-style: normal; font-weight: 700; color: var(--accent); }
 .region-tag::before { content: ""; display: inline-block; width: 1px; height: 10px; background: var(--line); margin: 0 6px 0 0; }
 .region-tag .ic { width: 13px; height: 13px; }
+
+/* PC: 화면이 넓어도 가운데 좁은 폭으로만 보이게 */
+@media (min-width: 800px) {
+  body { max-width: 760px; margin: 0 auto; box-shadow: 0 0 0 1px var(--line); min-height: 100dvh; background: var(--paper); }
+  .top, .tabs, .cats, .toolbar { padding-left: 20px; padding-right: 20px; }
+  dialog.sheet { max-width: 640px; width: calc(100% - 40px); }
+  .grid { display: block; }
+}
