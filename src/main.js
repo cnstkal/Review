@@ -171,33 +171,43 @@ const cleanItem = (s) => String(s ?? '')
   .replace(/\s{2,}/g, ' ')
   .trim();
 const listLines = (t) => String(t ?? '').split(new RegExp(`\\n|[${BULLET_CHARS}]`)).map(cleanItem).filter(Boolean);
-// 장단점에서 거의 같은 내용이 반복되면 뒤에 나온 것은 등록하지 않음 (띄어쓰기·기호 무시, 한쪽이 다른 쪽을 거의 그대로 포함하거나 글자 겹침이 매우 클 때)
+// 장단점에서 거의 같은 내용이 반복되면 하나만 남김 (더 자세한 쪽을 남김). 같은 칸 안에서는 띄어쓰기·기호를 무시하고 글자가 거의 같거나,
+// 핵심 단어(조사를 뗀 앞 두 글자)가 80% 이상 겹치면 같은 말로 봄. 장점↔단점 사이는 똑같은 문장일 때만 중복으로 봄.
 const simKey = (s) => String(s ?? '').toLowerCase().replace(/[\s.,!?~·…'"“”‘’()\[\]{}\-_/\\:;]+/g, '');
+const SIM_STOP = new Set(['있음', '있어', '좋음', '좋아', '같음', '있는', '매우', '너무', '조금', '약간', '하는', '되는']);
+const stems = (s) => [...new Set(String(s ?? '').replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter((w) => w.length >= 2).map((w) => w.slice(0, 2)).filter((w) => !SIM_STOP.has(w)))];
 const bigrams = (k) => { const m = new Map(); for (let i = 0; i < k.length - 1; i++) { const g = k.slice(i, i + 2); m.set(g, (m.get(g) || 0) + 1); } return m; };
-function nearSame(a, b) {
+function nearSame(x, y) {
+  const a = simKey(x), b = simKey(y);
   if (!a || !b) return false;
   if (a === b) return true;
   const [sh, lo] = a.length <= b.length ? [a, b] : [b, a];
   if (sh.length >= 4 && lo.includes(sh) && sh.length / lo.length >= 0.7) return true;
-  if (sh.length < 5) return false;
-  const A = bigrams(a), B = bigrams(b);
-  let inter = 0;
-  for (const [g, n] of A) inter += Math.min(n, B.get(g) || 0);
-  return (2 * inter) / (Math.max(a.length - 1, 0) + Math.max(b.length - 1, 0)) >= 0.8;
+  if (sh.length >= 5) {
+    const A = bigrams(a), B = bigrams(b);
+    let inter = 0;
+    for (const [g, n] of A) inter += Math.min(n, B.get(g) || 0);
+    if ((2 * inter) / (Math.max(a.length - 1, 0) + Math.max(b.length - 1, 0)) >= 0.8) return true;
+  }
+  const A = stems(x), B = stems(y);
+  if (!A.length || !B.length) return false;
+  return A.filter((w) => B.includes(w)).length / Math.min(A.length, B.length) >= 0.8;
 }
 function dedupeLists(pros, cons) {
-  const seen = [];
   let dropped = 0;
-  const pass = (arr, tag) => arr.filter((t) => {
-    const k = simKey(t);
-    if (!k) return false;
-    // 같은 칸 안에서는 비슷한 문장까지, 장점↔단점 사이에서는 똑같은 문장만 중복으로 봄
-    if (seen.some((o) => (o.tag === tag ? nearSame(o.k, k) : o.k === k))) { dropped++; return false; }
-    seen.push({ k, tag });
-    return true;
-  });
-  const p = pass(pros, 'p');
-  const c = pass(cons, 'c');
+  const one = (arr) => {
+    const out = [];
+    for (const t of arr) {
+      if (!simKey(t)) continue;
+      const i = out.findIndex((o) => nearSame(o, t));
+      if (i < 0) out.push(t);
+      else { dropped++; if (simKey(t).length > simKey(out[i]).length) out[i] = t; }
+    }
+    return out;
+  };
+  const p = one(pros);
+  const pk = new Set(p.map(simKey));
+  const c = one(cons).filter((t) => { if (pk.has(simKey(t))) { dropped++; return false; } return true; });
   return { pros: p, cons: c, dropped };
 }
 const asArray = (v) => (Array.isArray(v) ? v : typeof v === 'string' && v ? v.split('\n') : []);
