@@ -171,6 +171,35 @@ const cleanItem = (s) => String(s ?? '')
   .replace(/\s{2,}/g, ' ')
   .trim();
 const listLines = (t) => String(t ?? '').split(new RegExp(`\\n|[${BULLET_CHARS}]`)).map(cleanItem).filter(Boolean);
+// 장단점에서 거의 같은 내용이 반복되면 뒤에 나온 것은 등록하지 않음 (띄어쓰기·기호 무시, 한쪽이 다른 쪽을 거의 그대로 포함하거나 글자 겹침이 매우 클 때)
+const simKey = (s) => String(s ?? '').toLowerCase().replace(/[\s.,!?~·…'"“”‘’()\[\]{}\-_/\\:;]+/g, '');
+const bigrams = (k) => { const m = new Map(); for (let i = 0; i < k.length - 1; i++) { const g = k.slice(i, i + 2); m.set(g, (m.get(g) || 0) + 1); } return m; };
+function nearSame(a, b) {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const [sh, lo] = a.length <= b.length ? [a, b] : [b, a];
+  if (sh.length >= 4 && lo.includes(sh) && sh.length / lo.length >= 0.7) return true;
+  if (sh.length < 5) return false;
+  const A = bigrams(a), B = bigrams(b);
+  let inter = 0;
+  for (const [g, n] of A) inter += Math.min(n, B.get(g) || 0);
+  return (2 * inter) / (Math.max(a.length - 1, 0) + Math.max(b.length - 1, 0)) >= 0.8;
+}
+function dedupeLists(pros, cons) {
+  const seen = [];
+  let dropped = 0;
+  const pass = (arr, tag) => arr.filter((t) => {
+    const k = simKey(t);
+    if (!k) return false;
+    // 같은 칸 안에서는 비슷한 문장까지, 장점↔단점 사이에서는 똑같은 문장만 중복으로 봄
+    if (seen.some((o) => (o.tag === tag ? nearSame(o.k, k) : o.k === k))) { dropped++; return false; }
+    seen.push({ k, tag });
+    return true;
+  });
+  const p = pass(pros, 'p');
+  const c = pass(cons, 'c');
+  return { pros: p, cons: c, dropped };
+}
 const asArray = (v) => (Array.isArray(v) ? v : typeof v === 'string' && v ? v.split('\n') : []);
 
 // 가격 글에서 금액 하나만 읽음: "약 16,800원 (정가 20,000원)" → 16800, "1만 5천원" → 15000, "1만6800원" → 16800
@@ -584,8 +613,9 @@ $('#dupLoad').addEventListener('click', () => {
   const cur = collectForm();
   const uniq = (arr) => [...new Set(arr.filter(Boolean))];
 
-  form.pros.value = uniq([...cur.pros, ...pending.pros]).join('\n');
-  form.cons.value = uniq([...cur.cons, ...pending.cons]).join('\n');
+  const mg = dedupeLists([...cur.pros, ...pending.pros], [...cur.cons, ...pending.cons]);
+  form.pros.value = mg.pros.join('\n');
+  form.cons.value = mg.cons.join('\n');
   autoVerdict();
   form.memo.value = uniq([cur.memo, pending.memo]).join('\n');
   form.sourceBy.value = cur.sourceBy || pending.sourceBy;
@@ -962,14 +992,16 @@ form.addEventListener('submit', async (e) => {
   if (state.formPhotos.some((p) => p.uploading)) { toast('사진 업로드가 끝날 때까지 기다려 주세요.'); return; }
 
   const shops = collectForm().shops;
+  const dd = dedupeLists(listLines(form.pros.value), listLines(form.cons.value));
+  if (dd.dropped) toast(`장단점에서 비슷하게 반복된 ${dd.dropped}개는 빼고 등록했어요.`);
 
   const data = {
     name,
     verdict: state.formVerdict,
     category: form.category.value || '기타',
     sub: subNames(form.category.value) ? $('#subSelect').value : '',
-    pros: listLines(form.pros.value),
-    cons: listLines(form.cons.value),
+    pros: dd.pros,
+    cons: dd.cons,
     shops,
     photos: state.formPhotos.filter((p) => p.url).map((p) => p.url),
     sourceBy: form.sourceBy.value.trim(),
