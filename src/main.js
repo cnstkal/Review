@@ -466,6 +466,26 @@ function card(it) {
 
 /* ---------- 상세 화면 ---------- */
 
+// 저장한 리뷰는 카드로 보여 주고, '수정'을 눌렀거나 아직 없을 때만 입력칸
+function reviewHtml(it, draft) {
+  const saved = it.myRating || it.myReview;
+  if (saved && state.reviewEdit !== it.id) return `
+      <section class="blk my-review">
+        <div class="rv-card">
+          <div class="rv-head"><h4>내 리뷰</h4><button type="button" class="rv-edit" data-edit-review>수정</button></div>
+          ${it.myRating ? `<div class="rv-stars" aria-label="별점 ${it.myRating}점">${[1, 2, 3, 4, 5].map((n) => `<span class="${n <= it.myRating ? 'on' : ''}">★</span>`).join('')}<b>${it.myRating}.0</b></div>` : ''}
+          ${it.myReview ? `<p class="rv-text">${esc(it.myReview)}</p>` : ''}
+        </div>
+      </section>`;
+  return `
+      <section class="blk my-review">
+        <h4>내 리뷰</h4>
+        <div class="stars" role="radiogroup" aria-label="별점">${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="star${n <= it.myRating ? ' on' : ''}" data-star="${n}" aria-label="${n}점">★</button>`).join('')}</div>
+        <textarea id="myReview" rows="3" maxlength="300" placeholder="써 보니 어땠나요? 한 줄 메모">${esc(draft ?? it.myReview)}</textarea>
+        <button type="button" class="btn review-save" data-save-review>리뷰 저장</button>
+      </section>`;
+}
+
 function renderDetail(it) {
   const dlg = $('#detail');
   const draft = dlg.dataset.id === it.id ? dlg.querySelector('#myReview')?.value : undefined; // 쓰던 리뷰 글은 다시 그려도 유지
@@ -528,13 +548,7 @@ function renderDetail(it) {
       ${it.sourceBy || src ? `<section class="blk"><h4>출처</h4><p>${esc(it.sourceBy || '')}${src ? ` <a href="${esc(src)}" target="_blank" rel="noopener">원본 보기${icon('ext', 'ic sm')}</a>` : ''}</p></section>` : ''}
       ${it.memo ? `<section class="blk"><h4>메모</h4><p class="memo">${esc(it.memo)}</p></section>` : ''}
 
-      ${it.bought ? `
-      <section class="blk my-review">
-        <h4>내 리뷰</h4>
-        <div class="stars" role="radiogroup" aria-label="별점">${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="star${n <= it.myRating ? ' on' : ''}" data-star="${n}" aria-label="${n}점">★</button>`).join('')}</div>
-        <textarea id="myReview" rows="3" maxlength="300" placeholder="써 보니 어땠나요? 한 줄 메모">${esc(draft ?? it.myReview)}</textarea>
-        <button type="button" class="btn review-save" data-save-review>리뷰 저장</button>
-      </section>` : ''}
+      ${it.bought ? reviewHtml(it, draft) : ''}
       <button type="button" class="bought-btn ${it.bought ? 'on' : ''}" data-bought aria-pressed="${it.bought}">${icon('check', 'ic sm')}${it.bought ? '구매함' : '구매했으면 눌러주세요'}</button>
       <button type="button" class="del" data-delete>이 템 삭제</button>
     </div>`;
@@ -543,6 +557,7 @@ function renderDetail(it) {
 function openDetail(id) {
   const it = state.items.find((i) => i.id === id);
   if (!it) return;
+  state.reviewEdit = null;
   state.lowOpen = null; // 최저가는 열 때마다 접힌 상태로 시작
   renderDetail(it);
   $('#detail').showModal();
@@ -561,9 +576,11 @@ $('#detail').addEventListener('click', async (e) => {
   else if (e.target.closest('[data-bought]') && it) toggleBought(it);
   else if (e.target.closest('[data-star]') && it) {
     const n = Number(e.target.closest('[data-star]').dataset.star);
+    state.reviewEdit = it.id; // 별을 눌러도 입력칸은 유지
     saveReview(it, { myRating: it.myRating === n ? 0 : n }); // 같은 별을 다시 누르면 별점 취소
   }
-  else if (e.target.closest('[data-save-review]') && it) saveReview(it, {}, true);
+  else if (e.target.closest('[data-save-review]') && it) { state.reviewEdit = null; saveReview(it, {}, true); }
+  else if (e.target.closest('[data-edit-review]') && it) { state.reviewEdit = it.id; renderDetail(it); }
   else if (e.target.closest('[data-delete]') && it) {
     if (!confirm(`'${it.name}'을(를) 삭제할까요?`)) return;
     try {
