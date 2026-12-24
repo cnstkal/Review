@@ -195,8 +195,8 @@ dialog::backdrop { background: rgba(20, 23, 26, .45); }
 /* 상세 */
 .gallery { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; margin: 0 -20px 18px; padding: 0 20px; scrollbar-width: none; }
 .gallery::-webkit-scrollbar { display: none; }
-.gallery a { flex: none; width: 78%; max-width: 340px; scroll-snap-align: start; }
-.gallery a:only-child { width: 100%; max-width: none; }
+.gallery .gph { display: block; flex: none; width: 78%; max-width: 340px; scroll-snap-align: start; }
+.gallery .gph:only-child { width: 100%; max-width: none; }
 .gallery img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--r-md); background: #e8ebee; }
 .d-meta { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--mute); font-weight: 500; }
 .d-name { font-size: 26px; font-weight: 800; line-height: 1.25; margin: 6px 0 4px; }
@@ -414,3 +414,5 @@ body.cn .seg { grid-template-columns: 1fr 1fr; }
 .star.on { color: #f5b301; }
 .my-review textarea { width: 100%; border: 0; border-radius: var(--r-sm); padding: 12px 14px; background: var(--bg); font-size: 16px; outline: none; resize: vertical; }
 .review-save { width: 100%; margin-top: 8px; }
+
+.gallery img { pointer-events: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }

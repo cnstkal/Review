@@ -488,7 +488,7 @@ function renderDetail(it) {
       <button type="button" class="link strong" data-edit>수정</button>
     </div>
     <div class="sheet-body detail ${vi.cls}">
-      ${it.photos?.length ? `<div class="gallery">${it.photos.map((p) => `<a href="${esc(p)}" target="_blank" rel="noopener"><img src="${esc(thumb(p, 900))}" alt="" /></a>`).join('')}</div>` : ''}
+      ${it.photos?.length ? `<div class="gallery">${it.photos.map((p) => `<span class="gph"><img src="${esc(thumb(p, 900))}" alt="" draggable="false" /></span>`).join('')}</div>` : ''}
       <p class="d-meta"><b class="v">${icon(vi.icon, 'ic sm')}${vi.label}템</b>${esc(it.category || '')}${it.sub ? ` · ${esc(it.sub)}` : ''}${it.region ? `<em class="region-tag">${icon('pin', 'ic sm')}${esc(it.region)}</em>` : ''}${it.china && !CHINA_APP ? '<em class="cn-tag">중국구매</em>' : ''}${it.bought ? '<em class="bought-tag">구매함</em>' : ''}</p>
       <h3 class="d-name">${esc(it.name)}</h3>
       ${head !== null ? `<p class="d-price"><b>${head.toLocaleString('ko-KR')}</b>원${headCny != null ? `<span class="cny">${fmtCny(headCny)}</span>` : ''}${showLow && priced.length > 1 ? '<i>최저가</i>' : ''}</p>` : ''}
