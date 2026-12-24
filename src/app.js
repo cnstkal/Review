@@ -16,7 +16,7 @@ export const FIREBASE_CONFIG = {
 };
 
 // 기본 카테고리 (앱에서 추가·삭제하면 그게 저장돼서 우선함)
-export const DEFAULT_CATEGORIES = ['화장품', '식당', '패션', '생활용품', '전자기기', '기타'];
+export const DEFAULT_CATEGORIES = ['화장품', '패션', '생활용품', '전자기기', '기타'];
 // 화장품일 때 '빠른 선택'으로 보이는 파는 곳
 export const QUICK_SHOPS = ['올리브영', '다이소'];
 // 위안 → 원 환율 (중국 앱에서만 씀)

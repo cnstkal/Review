@@ -297,7 +297,8 @@ function categories() {
   const base = state.savedCategories ?? DEFAULT_CATEGORIES;
   // 이 앱에 있는 템이 쓰는 카테고리만 (다른 앱 템의 카테고리는 안 섞음)
   const used = state.items.filter((i) => !!i.china === CHINA_APP).map((i) => i.category).filter(Boolean);
-  return [...new Set([...base, ...used])];
+  // 식당은 뺌 (저장된 목록에 남아 있어도, 쓰는 템이 없으면 안 보임)
+  return [...new Set([...base.filter((c) => CHINA_APP || c !== REST), ...used])];
 }
 
 // 처음 적은 파는 곳의 가격 (최저가는 눌러야만 보여 줌)
@@ -406,7 +407,7 @@ function render() {
   const countIn = (c) => scoped.filter((i) => i.category === c && (state.verdict === 'all' || i.verdict === state.verdict)).length;
   $('#catChips').innerHTML =
     `<button data-c="all" class="${state.category === 'all' ? 'on' : ''}">전체</button>` +
-    cats.map((c) => `<button data-c="${esc(c)}" class="${state.category === c ? 'on' : ''}">${esc(c)}<small>${countIn(c)}</small></button>`).join('') +
+    [...cats].sort((a, b) => countIn(b) - countIn(a)).map((c) => `<button data-c="${esc(c)}" class="${state.category === c ? 'on' : ''}">${esc(c)}<small>${countIn(c)}</small></button>`).join('') +
     `<button data-c="__manage" class="manage" aria-label="카테고리 관리">${icon('sliders')}</button>`;
 
   // 화장품을 고르면 세부 카테고리 칩을 한 줄 더 보여줌 (있는 것만)
@@ -415,6 +416,8 @@ function render() {
     const inCat = scoped.filter((i) => i.category === state.category && (state.verdict === 'all' || i.verdict === state.verdict));
     const subs = subNames(state.category).filter((n) => inCat.some((i) => i.sub === n));
     if (state.sub !== 'all' && !subs.includes(state.sub)) state.sub = 'all';
+    const subCount = (n) => inCat.filter((i) => i.sub === n).length;
+    subs.sort((a, b) => subCount(b) - subCount(a));
     subBox.innerHTML = `<button data-s="all" class="${state.sub === 'all' ? 'on' : ''}">전체</button>` +
       subs.map((n) => `<button data-s="${esc(n)}" class="${state.sub === n ? 'on' : ''}">${esc(n)}<small>${inCat.filter((i) => i.sub === n).length}</small></button>`).join('');
     subBox.hidden = subs.length === 0;
