@@ -418,13 +418,12 @@ body.cn .seg { grid-template-columns: 1fr 1fr; }
 .gallery img { pointer-events: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 
 /* 저장한 내 리뷰 */
-.rv-card { border: 1.5px solid var(--line); border-radius: var(--r-md); padding: 14px 16px 16px; background: linear-gradient(180deg, var(--bg), var(--paper)); }
-.rv-head { display: flex; align-items: center; justify-content: space-between; }
-.rv-head h4 { margin: 0; font-size: 13px; color: var(--accent); }
-.rv-edit { border: 0; background: none; padding: 4px 2px; font-size: 13px; font-weight: 600; color: var(--mute); }
+.rv-card { border: 1.5px solid var(--line); border-radius: var(--r-md); padding: 14px 16px 16px; background: var(--paper); cursor: pointer; }
+.rv-card:active { background: var(--bg); }
+.rv-card h4 { margin: 0; font-size: 13px; color: var(--accent); }
 .rv-stars { display: flex; align-items: center; gap: 2px; margin-top: 8px; font-size: 22px; line-height: 1; color: var(--line); }
 .rv-stars .on { color: var(--brand); }
 .rv-stars b { margin-left: 8px; font-size: 17px; color: var(--ink); }
 .rv-text { margin-top: 10px; font-size: 17px; font-weight: 600; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
-.heart { display: inline-block; width: 1em; height: 1em; vertical-align: -.12em; }
-.star .heart, .rv-stars .heart { display: block; }
+.bag { display: inline-block; width: 1em; height: 1em; vertical-align: -.12em; }
+.star .bag, .rv-stars .bag { display: block; }

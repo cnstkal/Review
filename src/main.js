@@ -23,8 +23,8 @@ const ICONS = {
 };
 const icon = (name, cls = 'ic') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
 
-// 글자 ♥는 아이폰에서 빨간 이모지로 바뀔 수 있어서 그림으로 그림
-const HEART = '<svg class="heart" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21s-7.5-4.6-10-9.3C.4 8.300 2 4 6 4c2.500 0 4.500 1.400 6 3.600C13.500 5.400 15.500 4 18 4c4 0 5.600 4.300 4 7.700C19.500 16.400 12 21 12 21z"/></svg>';
+// 리뷰 점수 아이콘: 앱 아이콘과 같은 쇼핑백
+const BAG = '<svg class="bag" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 10V7a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M6.300 8.500h11.400a1.800 1.800 0 0 1 1.780 1.550l1.350 9.400A2.200 2.200 0 0 1 18.650 22H5.350a2.200 2.200 0 0 1-2.180-2.550l1.350-9.400A1.800 1.800 0 0 1 6.300 8.500z" fill="currentColor"/></svg>';
 
 const REST = '식당';
 const BEAUTY = '화장품';
@@ -282,7 +282,7 @@ function normalizeItem(id, raw = {}) {
     china: !!raw.china,
     region: String(raw.region ?? '').trim(), // 중국 앱: 지역(도시) — 비어 있으면 없는 것
     bought: !!raw.bought,
-    myRating: Math.max(0, Math.min(5, Math.round(Number(raw.myRating) || 0))), // 내가 산 뒤 준 하트 점수 (0 = 없음)
+    myRating: Math.max(0, Math.min(5, Math.round(Number(raw.myRating) || 0))), // 내가 산 뒤 준 점수 (0 = 없음)
     myReview: String(raw.myReview ?? '').slice(0, 300),
   };
 }
@@ -327,7 +327,7 @@ function toast(msg) {
   toastTimer = setTimeout(() => { el.hidden = true; }, 3000);
 }
 
-// 내 리뷰(하트 점수 + 한 줄 멘트) 저장. 글은 항상 입력칸의 현재 내용을 같이 저장.
+// 내 리뷰(점수 + 한 줄 멘트) 저장. 글은 항상 입력칸의 현재 내용을 같이 저장.
 function saveReview(it, patch, announce = false) {
   const ta = $('#detail').querySelector('#myReview');
   const data = { myRating: it.myRating, myReview: ta ? ta.value.trim().slice(0, 300) : it.myReview, ...patch };
@@ -457,7 +457,7 @@ function card(it) {
     <button class="card ${vi.cls}${it.bought ? ' bought' : ''}" data-id="${esc(it.id)}">
       <span class="thumb">${photo ? `<img src="${esc(thumb(photo, 300))}" alt="" loading="lazy" />` : icon('box')}</span>
       <span class="body">
-        <span class="meta"><b class="v">${vi.label}</b><span class="cat-txt">${esc(it.category || '')}${it.sub ? ` · ${esc(it.sub)}` : ''}</span>${it.region ? `<em class="region-tag">${icon('pin', 'ic sm')}${esc(it.region)}</em>` : ''}${it.china && !CHINA_APP ? '<em class="cn-tag">중국구매</em>' : ''}${it.bought ? '<em class="bought-tag">구매함</em>' : ''}${it.bought && it.myRating ? `<em class="rate-tag">${HEART} ${it.myRating}</em>` : ''}</span>
+        <span class="meta"><b class="v">${vi.label}</b><span class="cat-txt">${esc(it.category || '')}${it.sub ? ` · ${esc(it.sub)}` : ''}</span>${it.region ? `<em class="region-tag">${icon('pin', 'ic sm')}${esc(it.region)}</em>` : ''}${it.china && !CHINA_APP ? '<em class="cn-tag">중국구매</em>' : ''}${it.bought ? '<em class="bought-tag">구매함</em>' : ''}${it.bought && it.myRating ? `<em class="rate-tag">${BAG} ${it.myRating}</em>` : ''}</span>
         <strong class="name">${esc(it.name)}</strong>
         ${point ? `<span class="point">${icon(it.verdict === 'not' ? 'minus' : 'check', 'ic sm')}<span>${esc(point)}</span></span>` : ''}
       </span>
@@ -469,21 +469,21 @@ function card(it) {
 
 /* ---------- 상세 화면 ---------- */
 
-// 저장한 리뷰는 카드로 보여 주고, '수정'을 눌렀거나 아직 없을 때만 입력칸
+// 저장한 리뷰는 카드로 보여 주고, 카드를 눌렀거나 아직 없을 때만 입력칸
 function reviewHtml(it, draft) {
   const saved = it.myRating || it.myReview;
   if (saved && state.reviewEdit !== it.id) return `
       <section class="blk my-review">
-        <div class="rv-card">
-          <div class="rv-head"><h4>내 리뷰</h4><button type="button" class="rv-edit" data-edit-review>수정</button></div>
-          ${it.myRating ? `<div class="rv-stars" aria-label="하트 점수 ${it.myRating}점">${[1, 2, 3, 4, 5].map((n) => `<span class="${n <= it.myRating ? 'on' : ''}">${HEART}</span>`).join('')}<b>${it.myRating}</b></div>` : ''}
+        <div class="rv-card" role="button" tabindex="0" aria-label="내 리뷰 수정" data-edit-review>
+          <h4>내 리뷰</h4>
+          ${it.myRating ? `<div class="rv-stars" aria-label="점수 ${it.myRating}점">${[1, 2, 3, 4, 5].map((n) => `<span class="${n <= it.myRating ? 'on' : ''}">${BAG}</span>`).join('')}<b>${it.myRating}</b></div>` : ''}
           ${it.myReview ? `<p class="rv-text">${esc(it.myReview)}</p>` : ''}
         </div>
       </section>`;
   return `
       <section class="blk my-review">
         <h4>내 리뷰</h4>
-        <div class="stars" role="radiogroup" aria-label="하트 점수">${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="star${n <= it.myRating ? ' on' : ''}" data-star="${n}" aria-label="${n}점">${HEART}</button>`).join('')}</div>
+        <div class="stars" role="radiogroup" aria-label="점수">${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="star${n <= it.myRating ? ' on' : ''}" data-star="${n}" aria-label="${n}점">${BAG}</button>`).join('')}</div>
         <textarea id="myReview" rows="3" maxlength="300" placeholder="써 보니 어땠나요? 한 줄 메모">${esc(draft ?? it.myReview)}</textarea>
         <button type="button" class="btn primary review-save" data-save-review>리뷰 저장</button>
       </section>`;
@@ -567,6 +567,9 @@ function openDetail(id) {
   $('#detail').scrollTop = 0;
 }
 
+$('#detail').addEventListener('keydown', (e) => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-edit-review]')) { e.preventDefault(); e.target.click(); }
+});
 $('#detail').addEventListener('click', async (e) => {
   const dlg = $('#detail');
   const it = state.items.find((i) => i.id === dlg.dataset.id);
@@ -579,8 +582,8 @@ $('#detail').addEventListener('click', async (e) => {
   else if (e.target.closest('[data-bought]') && it) toggleBought(it);
   else if (e.target.closest('[data-star]') && it) {
     const n = Number(e.target.closest('[data-star]').dataset.star);
-    state.reviewEdit = it.id; // 하트를 눌러도 입력칸은 유지
-    saveReview(it, { myRating: it.myRating === n ? 0 : n }); // 같은 하트를 다시 누르면 하트 점수 취소
+    state.reviewEdit = it.id; // 점수를 눌러도 입력칸은 유지
+    saveReview(it, { myRating: it.myRating === n ? 0 : n }); // 같은 점수를 다시 누르면 점수 취소
   }
   else if (e.target.closest('[data-save-review]') && it) { state.reviewEdit = null; saveReview(it, {}, true); }
   else if (e.target.closest('[data-edit-review]') && it) { state.reviewEdit = it.id; renderDetail(it); }
