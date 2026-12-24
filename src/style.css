@@ -423,7 +423,6 @@ body.cn .seg { grid-template-columns: 1fr 1fr; }
 .rv-card h4 { margin: 0; font-size: 13px; color: var(--accent); }
 .rv-stars { display: flex; align-items: center; gap: 2px; margin-top: 8px; font-size: 22px; line-height: 1; color: var(--line); }
 .rv-stars .on { color: var(--brand); }
-.rv-stars b { margin-left: 8px; font-size: 17px; color: var(--ink); }
 .rv-text { margin-top: 10px; font-size: 17px; font-weight: 600; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .bag { display: inline-block; width: 1em; height: 1em; vertical-align: -.12em; }
 .star .bag, .rv-stars .bag { display: block; }

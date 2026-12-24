@@ -457,7 +457,7 @@ function card(it) {
     <button class="card ${vi.cls}${it.bought ? ' bought' : ''}" data-id="${esc(it.id)}">
       <span class="thumb">${photo ? `<img src="${esc(thumb(photo, 300))}" alt="" loading="lazy" />` : icon('box')}</span>
       <span class="body">
-        <span class="meta"><b class="v">${vi.label}</b><span class="cat-txt">${esc(it.category || '')}${it.sub ? ` · ${esc(it.sub)}` : ''}</span>${it.region ? `<em class="region-tag">${icon('pin', 'ic sm')}${esc(it.region)}</em>` : ''}${it.china && !CHINA_APP ? '<em class="cn-tag">중국구매</em>' : ''}${it.bought ? '<em class="bought-tag">구매함</em>' : ''}${it.bought && it.myRating ? `<em class="rate-tag">${BAG} ${it.myRating}</em>` : ''}</span>
+        <span class="meta"><b class="v">${vi.label}</b><span class="cat-txt">${esc(it.category || '')}${it.sub ? ` · ${esc(it.sub)}` : ''}</span>${it.region ? `<em class="region-tag">${icon('pin', 'ic sm')}${esc(it.region)}</em>` : ''}${it.china && !CHINA_APP ? '<em class="cn-tag">중국구매</em>' : ''}${it.bought ? '<em class="bought-tag">구매함</em>' : ''}${it.bought && it.myRating ? `<em class="rate-tag" aria-label="점수 ${it.myRating}점">${BAG.repeat(it.myRating)}</em>` : ''}</span>
         <strong class="name">${esc(it.name)}</strong>
         ${point ? `<span class="point">${icon(it.verdict === 'not' ? 'minus' : 'check', 'ic sm')}<span>${esc(point)}</span></span>` : ''}
       </span>
@@ -476,7 +476,7 @@ function reviewHtml(it, draft) {
       <section class="blk my-review">
         <div class="rv-card" role="button" tabindex="0" aria-label="내 리뷰 수정" data-edit-review>
           <h4>내 리뷰</h4>
-          ${it.myRating ? `<div class="rv-stars" aria-label="점수 ${it.myRating}점">${[1, 2, 3, 4, 5].map((n) => `<span class="${n <= it.myRating ? 'on' : ''}">${BAG}</span>`).join('')}<b>${it.myRating}</b></div>` : ''}
+          ${it.myRating ? `<div class="rv-stars" aria-label="점수 ${it.myRating}점">${[1, 2, 3, 4, 5].map((n) => `<span class="${n <= it.myRating ? 'on' : ''}">${BAG}</span>`).join('')}</div>` : ''}
           ${it.myReview ? `<p class="rv-text">${esc(it.myReview)}</p>` : ''}
         </div>
       </section>`;
