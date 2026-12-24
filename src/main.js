@@ -1157,6 +1157,42 @@ $('#catChips').addEventListener('click', (e) => {
 $('#search').addEventListener('input', (e) => { state.search = e.target.value; render(); });
 $('#own').addEventListener('change', (e) => { state.own = e.target.value; render(); });
 $('#sort').addEventListener('change', (e) => { state.sort = e.target.value; render(); });
+// 새로고침해도 보던 곳(탭·분류·검색·정렬·스크롤) 그대로 유지
+const VIEW_KEY = 'view_' + (CHINA_APP ? 'cn' : 'rv');
+const VIEW_FIELDS = ['zone', 'verdict', 'category', 'sub', 'own', 'search', 'sort'];
+let viewScroll = 0;
+try {
+  const v = JSON.parse(store.get(VIEW_KEY) || '{}');
+  VIEW_FIELDS.forEach((k) => { if (typeof v[k] === 'string' && k in state) state[k] = v[k]; });
+  viewScroll = Number(v.y) || 0;
+  $('#search').value = state.search;
+  $('#own').value = state.own;
+  $('#sort').value = state.sort;
+  document.querySelectorAll('#verdictTabs button').forEach((x) => x.classList.toggle('on', x.dataset.v === state.verdict));
+  if ('zone' in state) {
+    document.querySelectorAll('#zoneTabs button').forEach((x) => x.classList.toggle('on', x.dataset.z === state.zone));
+    $('#verdictTabs').hidden = state.zone === 'place';
+  }
+} catch { /* 복원 못 해도 동작 */ }
+const saveView = () => {
+  const o = { y: Math.round(window.scrollY) };
+  VIEW_FIELDS.forEach((k) => { if (k in state) o[k] = state[k]; });
+  store.set(VIEW_KEY, JSON.stringify(o));
+};
+let viewTimer = 0;
+const saveViewSoon = () => { clearTimeout(viewTimer); viewTimer = setTimeout(saveView, 150); };
+['click', 'input', 'change'].forEach((t) => document.addEventListener(t, saveViewSoon, true));
+window.addEventListener('scroll', saveViewSoon, { passive: true });
+window.addEventListener('pagehide', saveView);
+{
+  const baseRender = render;
+  let scrolled = !viewScroll;
+  render = function () {
+    baseRender();
+    if (!scrolled && state.items.length) { scrolled = true; requestAnimationFrame(() => window.scrollTo(0, viewScroll)); }
+  };
+}
+
 $('#grid').addEventListener('click', (e) => {
   const c = e.target.closest('.card');
   if (c) openDetail(c.dataset.id);
