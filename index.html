@@ -16,7 +16,10 @@
       <h1 id="title">추천템 노트</h1>
       <p id="sub"></p>
     </div>
-    <a id="cnBtn" class="cn-btn" href="#">중국</a>
+    <div class="top-btns">
+      <button type="button" id="surveyBtn" class="pick-btn">맞춤 추천</button>
+      <a id="cnBtn" class="cn-btn" href="#">중국</a>
+    </div>
   </header>
 
   <div class="filters">
@@ -184,6 +187,16 @@
         <button class="btn primary">추가</button>
       </form>
     </div>
+  </dialog>
+
+  <!-- 맞춤 추천 설문 -->
+  <dialog id="survey" class="sheet">
+    <div class="sheet-head">
+      <button type="button" class="link" data-close>닫기</button>
+      <h2>맞춤 추천</h2>
+      <span></span>
+    </div>
+    <div class="sheet-body"></div>
   </dialog>
 
   <div class="toast" id="toast" hidden></div>

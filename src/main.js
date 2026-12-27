@@ -6,6 +6,7 @@ import {
   collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot,
   query, orderBy, serverTimestamp, setDoc,
 } from 'firebase/firestore';
+import { setupSurvey } from './survey.js';
 
 const ICONS = {
   "check": "<path d=\"M20 6 9 17l-5-5\"/>",
@@ -1222,6 +1223,15 @@ window.addEventListener('pagehide', saveView);
 $('#grid').addEventListener('click', (e) => {
   const c = e.target.closest('.card');
   if (c) openDetail(c.dataset.id);
+});
+
+const openSurvey = setupSurvey({
+  getItems: () => state.items.filter((i) => !!i.china === state.china),
+  esc, thumb, icon, openDetail,
+});
+$('#surveyBtn').addEventListener('click', () => {
+  if (!state.items.some((i) => !!i.china === state.china)) { toast('먼저 템을 등록해 주세요.'); return; }
+  openSurvey();
 });
 
 applyApp();

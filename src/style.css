@@ -426,3 +426,29 @@ body.cn .seg { grid-template-columns: 1fr 1fr; }
 .rv-text { margin-top: 10px; font-size: 17px; font-weight: 600; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .bag { display: inline-block; width: 1em; height: 1em; vertical-align: -.12em; }
 .star .bag, .rv-stars .bag { display: block; }
+
+/* 맞춤 추천 설문 */
+.top-btns { display: flex; align-items: center; gap: 8px; flex: none; }
+.pick-btn { border: 1.5px solid var(--brand-ink); border-radius: 999px; padding: 8px 14px; background: var(--brand-ink); color: var(--brand); font-weight: 800; font-size: 14px; white-space: nowrap; }
+.step { font-size: 13px; font-weight: 700; color: var(--accent); }
+.q { font-size: 22px; font-weight: 800; margin: 6px 0; }
+.q-sub { font-size: 14px; font-weight: 800; margin-top: 26px; }
+.opts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.opt { border: 1.5px solid transparent; border-radius: 999px; padding: 10px 16px; background: var(--bg); font-weight: 700; font-size: 15px; }
+.opt small { margin-left: 5px; font-weight: 500; color: var(--mute); }
+.opt.on { border-color: var(--brand); background: var(--brand); color: var(--brand-ink); }
+.opt.on small { color: inherit; }
+.survey-nav { display: flex; gap: 8px; margin-top: 30px; }
+.survey-nav .btn { padding: 14px 20px; }
+.survey-nav .primary { flex: 1; }
+.survey-nav .btn:disabled { opacity: .4; cursor: default; }
+.picks { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 10px; }
+.pick { display: grid; gap: 6px; width: 100%; text-align: left; border: 1.5px solid var(--line); border-radius: var(--r-md); background: var(--paper); padding: 14px; }
+.pick-head { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; }
+.pick-head .thumb { width: 60px; height: 60px; flex: none; }
+.rank { color: var(--accent); font-weight: 800; }
+.why { display: grid; grid-template-columns: 13px 1fr; gap: 8px; font-size: 14px; line-height: 1.45; }
+.why .ic { margin-top: 3px; }
+.why.good .ic { color: var(--rec); }
+.why.bad { color: var(--mute); }
+.why.bad .ic { color: var(--not); }
