@@ -3,7 +3,7 @@
 // - 중국 위시리스트: cnstkal/China → CHINA_APP = true (빨강·금색 디자인, 추천·비추만, 위안 가격)
 export const CHINA_APP = false;
 export const APP_TITLE = '추천템 노트';
-export const OTHER_APP = { label: '중국', url: 'https://cnstkal.github.io/China/' };
+export const OTHER_APP = null; // 중국 버튼 없음
 
 // Firebase 웹 앱 설정
 export const FIREBASE_CONFIG = {
